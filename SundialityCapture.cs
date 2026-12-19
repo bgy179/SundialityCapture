@@ -24,8 +24,12 @@ namespace SundialityCapture
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr window);
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
         public static void Run()
         {
+            Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID("Sundiality.Capture"));
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -53,7 +57,11 @@ namespace SundialityCapture
         private readonly List<Image> thumbnailImages = new List<Image>();
         private readonly Label status;
         private readonly Timer captureTimer;
+        private readonly Icon appIcon;
         private bool captureFullScreen;
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr icon);
 
         public MainForm()
         {
@@ -90,8 +98,28 @@ namespace SundialityCapture
             folderButton.Click += delegate { OpenFolder(); };
             toolbar.Controls.Add(folderButton);
 
+            Button renameButton = new Button();
+            renameButton.Text = "重命名";
+            renameButton.AutoSize = true;
+            renameButton.Enabled = false;
+            renameButton.Click += delegate
+            {
+                if (screenshots.SelectedItems.Count == 0)
+                    return;
+                screenshots.Focus();
+                screenshots.SelectedItems[0].BeginEdit();
+            };
+            toolbar.Controls.Add(renameButton);
+
+            Button deleteButton = new Button();
+            deleteButton.Text = "删除";
+            deleteButton.AutoSize = true;
+            deleteButton.Enabled = false;
+            deleteButton.Click += delegate { DeleteSelectedScreenshot(); };
+            toolbar.Controls.Add(deleteButton);
+
             Label hint = new Label();
-            hint.Text = "双击图片可打开；区域截图时按 Esc 取消";
+            hint.Text = "双击打开；截图按 Esc 取消";
             hint.AutoSize = true;
             hint.Padding = new Padding(8, 6, 0, 0);
             toolbar.Controls.Add(hint);
@@ -105,6 +133,13 @@ namespace SundialityCapture
             screenshots.View = View.LargeIcon;
             screenshots.LargeImageList = thumbnails;
             screenshots.MultiSelect = false;
+            screenshots.LabelEdit = true;
+            screenshots.SelectedIndexChanged += delegate
+            {
+                renameButton.Enabled = screenshots.SelectedItems.Count > 0;
+                deleteButton.Enabled = screenshots.SelectedItems.Count > 0;
+            };
+            screenshots.AfterLabelEdit += RenameScreenshot;
             screenshots.ItemActivate += delegate { OpenSelectedScreenshot(); };
 
             status = new Label();
@@ -120,6 +155,41 @@ namespace SundialityCapture
             captureTimer = new Timer();
             captureTimer.Interval = 350;
             captureTimer.Tick += CaptureTimerTick;
+
+            appIcon = CreateAppIcon();
+            Icon = appIcon;
+        }
+
+        private static Icon CreateAppIcon()
+        {
+            using (Bitmap bitmap = new Bitmap(64, 64, PixelFormat.Format32bppArgb))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            using (Brush background = new SolidBrush(Color.FromArgb(32, 102, 171)))
+            using (Brush camera = new SolidBrush(Color.White))
+            using (Brush lens = new SolidBrush(Color.FromArgb(32, 102, 171)))
+            using (Brush sun = new SolidBrush(Color.FromArgb(255, 190, 60)))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.Clear(Color.Transparent);
+                graphics.FillEllipse(background, 2, 2, 60, 60);
+                graphics.FillPolygon(camera, new Point[] {
+                    new Point(22, 18), new Point(27, 13), new Point(37, 13), new Point(42, 18)
+                });
+                graphics.FillRectangle(camera, 12, 19, 40, 29);
+                graphics.FillEllipse(lens, 22, 23, 20, 20);
+                graphics.FillEllipse(sun, 27, 28, 10, 10);
+
+                IntPtr handle = bitmap.GetHicon();
+                try
+                {
+                    using (Icon icon = System.Drawing.Icon.FromHandle(handle))
+                        return (Icon)icon.Clone();
+                }
+                finally
+                {
+                    DestroyIcon(handle);
+                }
+            }
         }
 
         private void BeginCapture(bool fullScreen)
@@ -184,7 +254,7 @@ namespace SundialityCapture
                 ListViewItem item = new ListViewItem(fileName, thumbnails.Images.Count - 1);
                 item.Tag = path;
                 screenshots.Items.Insert(0, item);
-                status.Text = "本次截图：" + screenshots.Items.Count + " 张\n保存位置：" + saveDirectory;
+                UpdateStatus();
             }
             catch (Exception ex)
             {
@@ -235,6 +305,77 @@ namespace SundialityCapture
             }
         }
 
+        private void RenameScreenshot(object sender, LabelEditEventArgs e)
+        {
+            if (e.Label == null)
+                return;
+
+            ListViewItem item = screenshots.Items[e.Item];
+            string oldPath = (string)item.Tag;
+            string fileName = e.Label;
+            try
+            {
+                if (String.IsNullOrWhiteSpace(fileName) ||
+                    fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    fileName.EndsWith(" ", StringComparison.Ordinal) ||
+                    fileName.EndsWith(".", StringComparison.Ordinal) ||
+                    !String.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase) ||
+                    String.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(fileName)))
+                    throw new ArgumentException("请输入有效的文件名，并保留 .png 扩展名。");
+
+                string newPath = Path.Combine(saveDirectory, fileName);
+                if (!String.Equals(oldPath, newPath, StringComparison.Ordinal))
+                    File.Move(oldPath, newPath);
+                item.Tag = newPath;
+            }
+            catch (Exception ex)
+            {
+                e.CancelEdit = true;
+                MessageBox.Show("无法重命名图片：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void DeleteSelectedScreenshot()
+        {
+            if (screenshots.SelectedItems.Count == 0)
+                return;
+
+            ListViewItem item = screenshots.SelectedItems[0];
+            if (MessageBox.Show("确定要永久删除图片“" + item.Text + "”吗？", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                string path = (string)item.Tag;
+                if (!File.Exists(path))
+                    throw new FileNotFoundException("图片文件不存在或无法访问。", path);
+                File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("无法删除图片：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            int imageIndex = item.ImageIndex;
+            screenshots.Items.Remove(item);
+            foreach (ListViewItem remaining in screenshots.Items)
+            {
+                if (remaining.ImageIndex > imageIndex)
+                    remaining.ImageIndex--;
+            }
+            thumbnails.Images.RemoveAt(imageIndex);
+            thumbnailImages[imageIndex].Dispose();
+            thumbnailImages.RemoveAt(imageIndex);
+            UpdateStatus();
+        }
+
+        private void UpdateStatus()
+        {
+            status.Text = "本次截图：" + screenshots.Items.Count + " 张\n保存位置：" + saveDirectory;
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -245,6 +386,8 @@ namespace SundialityCapture
                     image.Dispose();
             }
             base.Dispose(disposing);
+            if (disposing && appIcon != null)
+                appIcon.Dispose();
         }
     }
 
