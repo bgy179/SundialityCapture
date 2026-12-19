@@ -119,7 +119,7 @@ namespace SundialityCapture
             toolbar.Controls.Add(deleteButton);
 
             Label hint = new Label();
-            hint.Text = "双击打开；截图按 Esc 取消";
+            hint.Text = "双击文件名重命名，双击图片打开；截图按 Esc 取消";
             hint.AutoSize = true;
             hint.Padding = new Padding(8, 6, 0, 0);
             toolbar.Controls.Add(hint);
@@ -140,7 +140,7 @@ namespace SundialityCapture
                 deleteButton.Enabled = screenshots.SelectedItems.Count > 0;
             };
             screenshots.AfterLabelEdit += RenameScreenshot;
-            screenshots.ItemActivate += delegate { OpenSelectedScreenshot(); };
+            screenshots.MouseDoubleClick += ScreenshotMouseDoubleClick;
 
             status = new Label();
             status.Dock = DockStyle.Bottom;
@@ -290,13 +290,27 @@ namespace SundialityCapture
             }
         }
 
-        private void OpenSelectedScreenshot()
+        private void ScreenshotMouseDoubleClick(object sender, MouseEventArgs e)
         {
-            if (screenshots.SelectedItems.Count == 0)
+            ListViewHitTestInfo hit = screenshots.HitTest(e.Location);
+            if (hit.Item == null)
                 return;
+
+            if ((hit.Location & ListViewHitTestLocations.Label) != 0)
+            {
+                hit.Item.BeginEdit();
+            }
+            else if ((hit.Location & ListViewHitTestLocations.Image) != 0)
+            {
+                OpenScreenshot(hit.Item);
+            }
+        }
+
+        private void OpenScreenshot(ListViewItem item)
+        {
             try
             {
-                string path = (string)screenshots.SelectedItems[0].Tag;
+                string path = (string)item.Tag;
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
             }
             catch (Exception ex)
