@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace SundialityCapture
+{
+    public static class Program
+    {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetConsoleWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+
+        public static void Run()
+        {
+            SetProcessDPIAware();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            IntPtr console = GetConsoleWindow();
+            bool restoreConsole = console != IntPtr.Zero && IsWindowVisible(console);
+            try
+            {
+                if (restoreConsole)
+                    ShowWindow(console, 0);
+                Application.Run(new MainForm());
+            }
+            finally
+            {
+                if (restoreConsole)
+                    ShowWindow(console, 5);
+            }
+        }
+    }
+
+    internal sealed class MainForm : Form
+    {
+        private readonly string saveDirectory;
+        private readonly ListView screenshots;
+        private readonly ImageList thumbnails;
+        private readonly List<Image> thumbnailImages = new List<Image>();
+        private readonly Label status;
+        private readonly Timer captureTimer;
+        private bool captureFullScreen;
+
+        public MainForm()
+        {
+            string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            if (String.IsNullOrEmpty(pictures))
+                throw new InvalidOperationException("无法找到系统的图片文件夹。");
+            saveDirectory = Path.Combine(pictures, "SundialityCapture");
+
+            Text = "Sundiality Capture";
+            StartPosition = FormStartPosition.CenterScreen;
+            MinimumSize = new Size(640, 450);
+            Size = new Size(860, 600);
+
+            FlowLayoutPanel toolbar = new FlowLayoutPanel();
+            toolbar.Dock = DockStyle.Top;
+            toolbar.Height = 50;
+            toolbar.Padding = new Padding(8, 8, 0, 0);
+
+            Button regionButton = new Button();
+            regionButton.Text = "区域截图";
+            regionButton.AutoSize = true;
+            regionButton.Click += delegate { BeginCapture(false); };
+            toolbar.Controls.Add(regionButton);
+
+            Button fullButton = new Button();
+            fullButton.Text = "全屏截图";
+            fullButton.AutoSize = true;
+            fullButton.Click += delegate { BeginCapture(true); };
+            toolbar.Controls.Add(fullButton);
+
+            Button folderButton = new Button();
+            folderButton.Text = "打开保存文件夹";
+            folderButton.AutoSize = true;
+            folderButton.Click += delegate { OpenFolder(); };
+            toolbar.Controls.Add(folderButton);
+
+            Label hint = new Label();
+            hint.Text = "双击图片可打开；区域截图时按 Esc 取消";
+            hint.AutoSize = true;
+            hint.Padding = new Padding(8, 6, 0, 0);
+            toolbar.Controls.Add(hint);
+
+            thumbnails = new ImageList();
+            thumbnails.ImageSize = new Size(180, 110);
+            thumbnails.ColorDepth = ColorDepth.Depth32Bit;
+
+            screenshots = new ListView();
+            screenshots.Dock = DockStyle.Fill;
+            screenshots.View = View.LargeIcon;
+            screenshots.LargeImageList = thumbnails;
+            screenshots.MultiSelect = false;
+            screenshots.ItemActivate += delegate { OpenSelectedScreenshot(); };
+
+            status = new Label();
+            status.Dock = DockStyle.Bottom;
+            status.Height = 42;
+            status.Padding = new Padding(10, 4, 10, 4);
+            status.Text = "本次截图：0 张\n保存位置：" + saveDirectory;
+
+            Controls.Add(screenshots);
+            Controls.Add(status);
+            Controls.Add(toolbar);
+
+            captureTimer = new Timer();
+            captureTimer.Interval = 350;
+            captureTimer.Tick += CaptureTimerTick;
+        }
+
+        private void BeginCapture(bool fullScreen)
+        {
+            captureFullScreen = fullScreen;
+            Hide();
+            captureTimer.Start();
+        }
+
+        private void CaptureTimerTick(object sender, EventArgs e)
+        {
+            captureTimer.Stop();
+            try
+            {
+                Rectangle desktop = SystemInformation.VirtualScreen;
+                using (Bitmap screen = new Bitmap(desktop.Width, desktop.Height, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics graphics = Graphics.FromImage(screen))
+                        graphics.CopyFromScreen(desktop.Location, Point.Empty, desktop.Size, CopyPixelOperation.SourceCopy);
+
+                    Rectangle selection = new Rectangle(Point.Empty, desktop.Size);
+                    if (!captureFullScreen)
+                    {
+                        using (SelectionForm selector = new SelectionForm(screen, desktop))
+                        {
+                            if (selector.ShowDialog() != DialogResult.OK)
+                                return;
+                            selection = selector.Selection;
+                        }
+                    }
+
+                    using (Bitmap captured = screen.Clone(selection, PixelFormat.Format32bppArgb))
+                        SaveScreenshot(captured);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("截图或保存失败：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Show();
+                WindowState = FormWindowState.Normal;
+                Activate();
+            }
+        }
+
+        private void SaveScreenshot(Bitmap image)
+        {
+            Directory.CreateDirectory(saveDirectory);
+            string fileName = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + "_" +
+                Guid.NewGuid().ToString("N").Substring(0, 8) + ".png";
+            string path = Path.Combine(saveDirectory, fileName);
+            using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                image.Save(stream, ImageFormat.Png);
+
+            try
+            {
+                Image thumbnail = CreateThumbnail(image);
+                thumbnailImages.Add(thumbnail);
+                thumbnails.Images.Add(thumbnail);
+                ListViewItem item = new ListViewItem(fileName, thumbnails.Images.Count - 1);
+                item.Tag = path;
+                screenshots.Items.Insert(0, item);
+                status.Text = "本次截图：" + screenshots.Items.Count + " 张\n保存位置：" + saveDirectory;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("图片已保存至 " + path + "，但无法加入列表：" + ex.Message, ex);
+            }
+        }
+
+        private static Bitmap CreateThumbnail(Image image)
+        {
+            Bitmap thumbnail = new Bitmap(180, 110);
+            using (Graphics graphics = Graphics.FromImage(thumbnail))
+            {
+                graphics.Clear(Color.WhiteSmoke);
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                double scale = Math.Min(180.0 / image.Width, 110.0 / image.Height);
+                int width = Math.Max(1, (int)Math.Round(image.Width * scale));
+                int height = Math.Max(1, (int)Math.Round(image.Height * scale));
+                graphics.DrawImage(image, (180 - width) / 2, (110 - height) / 2, width, height);
+            }
+            return thumbnail;
+        }
+
+        private void OpenFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(saveDirectory);
+                Process.Start(new ProcessStartInfo(saveDirectory) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("无法打开保存文件夹：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void OpenSelectedScreenshot()
+        {
+            if (screenshots.SelectedItems.Count == 0)
+                return;
+            try
+            {
+                string path = (string)screenshots.SelectedItems[0].Tag;
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("无法打开图片：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                captureTimer.Dispose();
+                thumbnails.Dispose();
+                foreach (Image image in thumbnailImages)
+                    image.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class SelectionForm : Form
+    {
+        private readonly Bitmap screen;
+        private Point start;
+        private Point current;
+        private bool selecting;
+
+        public Rectangle Selection { get; private set; }
+
+        public SelectionForm(Bitmap screen, Rectangle desktop)
+        {
+            this.screen = screen;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = desktop;
+            TopMost = true;
+            ShowInTaskbar = false;
+            Cursor = Cursors.Cross;
+            KeyPreview = true;
+            DoubleBuffered = true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.DrawImageUnscaled(screen, Point.Empty);
+            using (Brush shade = new SolidBrush(Color.FromArgb(100, Color.Black)))
+                e.Graphics.FillRectangle(shade, ClientRectangle);
+
+            if (selecting)
+            {
+                Rectangle rect = GetSelection();
+                if (rect.Width > 0 && rect.Height > 0)
+                {
+                    e.Graphics.DrawImage(screen, rect, rect, GraphicsUnit.Pixel);
+                    using (Pen border = new Pen(Color.DeepSkyBlue, 2))
+                        e.Graphics.DrawRectangle(border, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+                }
+            }
+            const string instruction = "拖动鼠标选择截图区域，按 Esc 取消";
+            using (Brush background = new SolidBrush(Color.FromArgb(190, Color.Black)))
+            using (Brush foreground = new SolidBrush(Color.White))
+            {
+                SizeF size = e.Graphics.MeasureString(instruction, Font);
+                e.Graphics.FillRectangle(background, 10, 10, size.Width + 16, size.Height + 12);
+                e.Graphics.DrawString(instruction, Font, foreground, 18, 16);
+            }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left)
+                return;
+            start = Clamp(e.Location);
+            current = start;
+            selecting = true;
+            Capture = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!selecting)
+                return;
+            current = Clamp(e.Location);
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!selecting || e.Button != MouseButtons.Left)
+                return;
+            current = Clamp(e.Location);
+            Selection = GetSelection();
+            selecting = false;
+            Capture = false;
+            if (Selection.Width > 0 && Selection.Height > 0)
+                DialogResult = DialogResult.OK;
+            else
+                Invalidate();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                DialogResult = DialogResult.Cancel;
+            }
+        }
+
+        private Point Clamp(Point point)
+        {
+            return new Point(
+                Math.Max(0, Math.Min(ClientSize.Width, point.X)),
+                Math.Max(0, Math.Min(ClientSize.Height, point.Y)));
+        }
+
+        private Rectangle GetSelection()
+        {
+            return Rectangle.FromLTRB(
+                Math.Min(start.X, current.X), Math.Min(start.Y, current.Y),
+                Math.Max(start.X, current.X), Math.Max(start.Y, current.Y));
+        }
+    }
+}
