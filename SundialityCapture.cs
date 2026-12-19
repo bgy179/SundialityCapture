@@ -210,20 +210,39 @@ namespace SundialityCapture
                     using (Graphics graphics = Graphics.FromImage(screen))
                         graphics.CopyFromScreen(desktop.Location, Point.Empty, desktop.Size, CopyPixelOperation.SourceCopy);
 
-                    Rectangle selection = new Rectangle(Point.Empty, desktop.Size);
                     if (!captureFullScreen)
                     {
                         using (SelectionForm selector = new SelectionForm(screen, desktop))
                         {
                             if (selector.ShowDialog() != DialogResult.OK)
                                 return;
-                            selection = selector.Selection;
+                            if (selector.IsClick)
+                            {
+                                using (Bitmap terminal = TerminalCapture.Capture(selector.ClickPosition))
+                                using (TerminalPreviewForm preview = new TerminalPreviewForm(terminal))
+                                {
+                                    if (preview.ShowDialog() == DialogResult.OK)
+                                    {
+                                        using (Bitmap cropped = terminal.Clone(preview.Selection, PixelFormat.Format32bppArgb))
+                                            SaveScreenshot(cropped);
+                                    }
+                                }
+                                return;
+                            }
+                            using (Bitmap captured = screen.Clone(selector.Selection, PixelFormat.Format32bppArgb))
+                                SaveScreenshot(captured);
                         }
                     }
-
-                    using (Bitmap captured = screen.Clone(selection, PixelFormat.Format32bppArgb))
-                        SaveScreenshot(captured);
+                    else
+                    {
+                        using (Bitmap captured = screen.Clone(new Rectangle(Point.Empty, desktop.Size), PixelFormat.Format32bppArgb))
+                            SaveScreenshot(captured);
+                    }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                status.Text = "已取消终端长截图。\n保存位置：" + saveDirectory;
             }
             catch (Exception ex)
             {
@@ -411,8 +430,11 @@ namespace SundialityCapture
         private Point start;
         private Point current;
         private bool selecting;
+        private bool dragged;
 
         public Rectangle Selection { get; private set; }
+        public bool IsClick { get; private set; }
+        public Point ClickPosition { get; private set; }
 
         public SelectionForm(Bitmap screen, Rectangle desktop)
         {
@@ -444,7 +466,7 @@ namespace SundialityCapture
                         e.Graphics.DrawRectangle(border, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
                 }
             }
-            const string instruction = "拖动鼠标选择截图区域，按 Esc 取消";
+            const string instruction = "拖动选择区域；单击 Xshell 终端行截长图；按住 Esc 取消";
             using (Brush background = new SolidBrush(Color.FromArgb(190, Color.Black)))
             using (Brush foreground = new SolidBrush(Color.White))
             {
@@ -462,6 +484,7 @@ namespace SundialityCapture
             start = Clamp(e.Location);
             current = start;
             selecting = true;
+            dragged = false;
             Capture = true;
             Invalidate();
         }
@@ -472,6 +495,7 @@ namespace SundialityCapture
             if (!selecting)
                 return;
             current = Clamp(e.Location);
+            UpdateDragged();
             Invalidate();
         }
 
@@ -481,10 +505,17 @@ namespace SundialityCapture
             if (!selecting || e.Button != MouseButtons.Left)
                 return;
             current = Clamp(e.Location);
+            UpdateDragged();
             Selection = GetSelection();
             selecting = false;
             Capture = false;
-            if (Selection.Width > 0 && Selection.Height > 0)
+            if (!dragged)
+            {
+                IsClick = true;
+                ClickPosition = PointToScreen(start);
+                DialogResult = DialogResult.OK;
+            }
+            else if (Selection.Width > 0 && Selection.Height > 0)
                 DialogResult = DialogResult.OK;
             else
                 Invalidate();
@@ -505,6 +536,13 @@ namespace SundialityCapture
             return new Point(
                 Math.Max(0, Math.Min(ClientSize.Width, point.X)),
                 Math.Max(0, Math.Min(ClientSize.Height, point.Y)));
+        }
+
+        private void UpdateDragged()
+        {
+            Size tolerance = SystemInformation.DragSize;
+            if (CaptureGesture.IsDrag(start.X, start.Y, current.X, current.Y, tolerance.Width, tolerance.Height))
+                dragged = true;
         }
 
         private Rectangle GetSelection()
