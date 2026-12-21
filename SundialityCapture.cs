@@ -77,7 +77,7 @@ namespace SundialityCapture
 
             FlowLayoutPanel toolbar = new FlowLayoutPanel();
             toolbar.Dock = DockStyle.Top;
-            toolbar.Height = 50;
+            toolbar.Height = 80;
             toolbar.Padding = new Padding(8, 8, 0, 0);
 
             Button regionButton = new Button();
@@ -118,8 +118,22 @@ namespace SundialityCapture
             deleteButton.Click += delegate { DeleteSelectedScreenshot(); };
             toolbar.Controls.Add(deleteButton);
 
+            Button reportButton = new Button();
+            reportButton.Text = "DeepSeek Report";
+            reportButton.AutoSize = true;
+            reportButton.Enabled = false;
+            reportButton.Click += delegate
+            {
+                List<string> paths = new List<string>();
+                foreach (ListViewItem item in screenshots.SelectedItems)
+                    paths.Add((string)item.Tag);
+                using (DeepSeekReportForm report = new DeepSeekReportForm(paths.ToArray()))
+                    report.ShowDialog(this);
+            };
+            toolbar.Controls.Add(reportButton);
+
             Label hint = new Label();
-            hint.Text = "Double-click a file name to rename, double-click an image to open, and press Esc to cancel";
+            hint.Text = "Ctrl/Shift-click to select images; double-click a name to rename or image to open.";
             hint.AutoSize = true;
             hint.Padding = new Padding(8, 6, 0, 0);
             toolbar.Controls.Add(hint);
@@ -132,12 +146,13 @@ namespace SundialityCapture
             screenshots.Dock = DockStyle.Fill;
             screenshots.View = View.LargeIcon;
             screenshots.LargeImageList = thumbnails;
-            screenshots.MultiSelect = false;
+            screenshots.MultiSelect = true;
             screenshots.LabelEdit = true;
             screenshots.SelectedIndexChanged += delegate
             {
-                renameButton.Enabled = screenshots.SelectedItems.Count > 0;
-                deleteButton.Enabled = screenshots.SelectedItems.Count > 0;
+                renameButton.Enabled = screenshots.SelectedItems.Count == 1;
+                deleteButton.Enabled = screenshots.SelectedItems.Count == 1;
+                reportButton.Enabled = screenshots.SelectedItems.Count > 0;
             };
             screenshots.AfterLabelEdit += RenameScreenshot;
             screenshots.MouseDoubleClick += ScreenshotMouseDoubleClick;

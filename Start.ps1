@@ -3,11 +3,11 @@ $ErrorActionPreference = 'Stop'
 try {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
-    $files = 'SundialityCapture.cs', 'TerminalStitching.cs', 'TerminalCapture.cs'
+    $files = 'SundialityCapture.cs', 'TerminalStitching.cs', 'TerminalCapture.cs', 'DeepSeekReport.cs'
     $source = ($files | ForEach-Object {
         Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8
     }) -join "`n"
-    Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms, System.Drawing, WindowsBase, UIAutomationClient, UIAutomationTypes
+    Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Web.Extensions, WindowsBase, UIAutomationClient, UIAutomationTypes
     [SundialityCapture.Program]::Run()
 }
 catch {
