@@ -77,7 +77,8 @@ namespace SundialityCapture
 
             FlowLayoutPanel toolbar = new FlowLayoutPanel();
             toolbar.Dock = DockStyle.Top;
-            toolbar.Height = 80;
+            toolbar.AutoSize = true;
+            toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             toolbar.Padding = new Padding(8, 8, 0, 0);
 
             Button regionButton = new Button();
@@ -132,6 +133,38 @@ namespace SundialityCapture
             };
             toolbar.Controls.Add(reportButton);
 
+            Button replaceButton = new Button();
+            replaceButton.Text = "Replace Template Pictures";
+            replaceButton.AutoSize = true;
+            replaceButton.Enabled = false;
+            replaceButton.Click += delegate
+            {
+                List<string> paths = new List<string>();
+                foreach (ListViewItem item in screenshots.SelectedItems)
+                    paths.Add((string)item.Tag);
+                try
+                {
+                    using (TemplateSwapForm form = new TemplateSwapForm(paths.ToArray()))
+                        form.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Could not open picture replacement:\n" + ex.Message,
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+            toolbar.Controls.Add(replaceButton);
+
+            Button settingsButton = new Button();
+            settingsButton.Text = "DeepSeek Settings";
+            settingsButton.AutoSize = true;
+            settingsButton.Click += delegate
+            {
+                using (DeepSeekSettingsForm settings = new DeepSeekSettingsForm())
+                    settings.ShowDialog(this);
+            };
+            toolbar.Controls.Add(settingsButton);
+
             Label hint = new Label();
             hint.Text = "Ctrl/Shift-click to select images; double-click a name to rename or image to open.";
             hint.AutoSize = true;
@@ -153,6 +186,7 @@ namespace SundialityCapture
                 renameButton.Enabled = screenshots.SelectedItems.Count == 1;
                 deleteButton.Enabled = screenshots.SelectedItems.Count == 1;
                 reportButton.Enabled = screenshots.SelectedItems.Count > 0;
+                replaceButton.Enabled = screenshots.SelectedItems.Count > 0;
             };
             screenshots.AfterLabelEdit += RenameScreenshot;
             screenshots.MouseDoubleClick += ScreenshotMouseDoubleClick;
