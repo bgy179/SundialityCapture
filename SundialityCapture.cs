@@ -67,7 +67,7 @@ namespace SundialityCapture
         {
             string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
             if (String.IsNullOrEmpty(pictures))
-                throw new InvalidOperationException("无法找到系统的图片文件夹。");
+                throw new InvalidOperationException("Could not find the system Pictures folder.");
             saveDirectory = Path.Combine(pictures, "SundialityCapture");
 
             Text = "Sundiality Capture";
@@ -81,25 +81,25 @@ namespace SundialityCapture
             toolbar.Padding = new Padding(8, 8, 0, 0);
 
             Button regionButton = new Button();
-            regionButton.Text = "区域截图";
+            regionButton.Text = "Region Capture";
             regionButton.AutoSize = true;
             regionButton.Click += delegate { BeginCapture(false); };
             toolbar.Controls.Add(regionButton);
 
             Button fullButton = new Button();
-            fullButton.Text = "全屏截图";
+            fullButton.Text = "Full Screen";
             fullButton.AutoSize = true;
             fullButton.Click += delegate { BeginCapture(true); };
             toolbar.Controls.Add(fullButton);
 
             Button folderButton = new Button();
-            folderButton.Text = "打开保存文件夹";
+            folderButton.Text = "Open Save Folder";
             folderButton.AutoSize = true;
             folderButton.Click += delegate { OpenFolder(); };
             toolbar.Controls.Add(folderButton);
 
             Button renameButton = new Button();
-            renameButton.Text = "重命名";
+            renameButton.Text = "Rename";
             renameButton.AutoSize = true;
             renameButton.Enabled = false;
             renameButton.Click += delegate
@@ -112,14 +112,14 @@ namespace SundialityCapture
             toolbar.Controls.Add(renameButton);
 
             Button deleteButton = new Button();
-            deleteButton.Text = "删除";
+            deleteButton.Text = "Delete";
             deleteButton.AutoSize = true;
             deleteButton.Enabled = false;
             deleteButton.Click += delegate { DeleteSelectedScreenshot(); };
             toolbar.Controls.Add(deleteButton);
 
             Label hint = new Label();
-            hint.Text = "双击文件名重命名，双击图片打开；截图按 Esc 取消";
+            hint.Text = "Double-click a file name to rename, double-click an image to open, and press Esc to cancel";
             hint.AutoSize = true;
             hint.Padding = new Padding(8, 6, 0, 0);
             toolbar.Controls.Add(hint);
@@ -146,7 +146,7 @@ namespace SundialityCapture
             status.Dock = DockStyle.Bottom;
             status.Height = 42;
             status.Padding = new Padding(10, 4, 10, 4);
-            status.Text = "本次截图：0 张\n保存位置：" + saveDirectory;
+            status.Text = "Captures this session: 0\nSave location: " + saveDirectory;
 
             Controls.Add(screenshots);
             Controls.Add(status);
@@ -242,11 +242,11 @@ namespace SundialityCapture
             }
             catch (OperationCanceledException)
             {
-                status.Text = "已取消终端长截图。\n保存位置：" + saveDirectory;
+                status.Text = "Terminal capture cancelled.\nSave location: " + saveDirectory;
             }
             catch (Exception ex)
             {
-                MessageBox.Show("截图或保存失败：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Capture or save failed:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -277,7 +277,7 @@ namespace SundialityCapture
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException("图片已保存至 " + path + "，但无法加入列表：" + ex.Message, ex);
+                throw new InvalidOperationException("The image was saved to " + path + ", but could not be added to the list: " + ex.Message, ex);
             }
         }
 
@@ -305,7 +305,7 @@ namespace SundialityCapture
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法打开保存文件夹：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Could not open the save folder:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -334,7 +334,7 @@ namespace SundialityCapture
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法打开图片：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Could not open the image:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -354,7 +354,7 @@ namespace SundialityCapture
                     fileName.EndsWith(".", StringComparison.Ordinal) ||
                     !String.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase) ||
                     String.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(fileName)))
-                    throw new ArgumentException("请输入有效的文件名，并保留 .png 扩展名。");
+                    throw new ArgumentException("Enter a valid file name and keep the .png extension.");
 
                 string newPath = Path.Combine(saveDirectory, fileName);
                 if (!String.Equals(oldPath, newPath, StringComparison.Ordinal))
@@ -364,7 +364,7 @@ namespace SundialityCapture
             catch (Exception ex)
             {
                 e.CancelEdit = true;
-                MessageBox.Show("无法重命名图片：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Could not rename the image:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -374,7 +374,7 @@ namespace SundialityCapture
                 return;
 
             ListViewItem item = screenshots.SelectedItems[0];
-            if (MessageBox.Show("确定要永久删除图片“" + item.Text + "”吗？", Text,
+            if (MessageBox.Show("Permanently delete image \"" + item.Text + "\"?", Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
 
@@ -382,12 +382,12 @@ namespace SundialityCapture
             {
                 string path = (string)item.Tag;
                 if (!File.Exists(path))
-                    throw new FileNotFoundException("图片文件不存在或无法访问。", path);
+                    throw new FileNotFoundException("The image file does not exist or cannot be accessed.", path);
                 File.Delete(path);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法删除图片：\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Could not delete the image:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -406,7 +406,7 @@ namespace SundialityCapture
 
         private void UpdateStatus()
         {
-            status.Text = "本次截图：" + screenshots.Items.Count + " 张\n保存位置：" + saveDirectory;
+            status.Text = "Captures this session: " + screenshots.Items.Count + "\nSave location: " + saveDirectory;
         }
 
         protected override void Dispose(bool disposing)
@@ -466,7 +466,7 @@ namespace SundialityCapture
                         e.Graphics.DrawRectangle(border, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
                 }
             }
-            const string instruction = "拖动选择区域；单击 Xshell 终端行截长图；按住 Esc 取消";
+            const string instruction = "Drag to select a region; click an Xshell terminal line for a long capture; hold Esc to cancel";
             using (Brush background = new SolidBrush(Color.FromArgb(190, Color.Black)))
             using (Brush foreground = new SolidBrush(Color.White))
             {

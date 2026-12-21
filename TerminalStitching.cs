@@ -43,10 +43,10 @@ namespace SundialityCapture
             if (source.Width < 32 || source.Height < 32 ||
                 source.StartRow < 0 || source.StartRow >= source.Height ||
                 (long)source.Width * source.Height > MaxPixels)
-                throw new System.InvalidOperationException("终端截图区域无效或过大。");
+                throw new System.InvalidOperationException("The terminal capture area is invalid or too large.");
             TerminalScrollState initial = source.GetScrollState();
             if (initial.Scrollable && !ValidScrollableState(initial))
-                throw new System.InvalidOperationException("无法确定终端的滚动位置。");
+                throw new System.InvalidOperationException("Could not determine the terminal scroll position.");
 
             bool moved = false;
             System.Exception failure = null;
@@ -62,47 +62,47 @@ namespace SundialityCapture
                     (initial.Scrollable && (!ValidScrollableState(firstState) ||
                     System.Math.Abs(firstState.Position - initial.Position) > 0.001 ||
                     System.Math.Abs(firstState.ViewSize - initial.ViewSize) > 0.01)))
-                    throw new System.InvalidOperationException("截图时滚动位置或缓冲区发生变化。");
+                    throw new System.InvalidOperationException("The scroll position or buffer changed during capture.");
                 pieces.Add(Slice(previous, source.Width, source.StartRow, height));
                 TerminalScrollState state = initial;
                 for (int count = 0; state.Scrollable && state.Position < 99.999999; count++)
                 {
                     source.Check();
                     if (count >= 500)
-                        throw new System.InvalidOperationException("滚动次数超过上限，未保存截图。");
+                        throw new System.InvalidOperationException("The scroll limit was exceeded, and no capture was saved.");
                     double step = state.ViewSize * 40.0 / (100.0 - state.ViewSize);
                     double next = System.Math.Min(100.0, state.Position + step);
                     if (next <= state.Position)
-                        throw new System.InvalidOperationException("无法计算终端滚动距离。");
+                        throw new System.InvalidOperationException("Could not calculate the terminal scroll distance.");
                     moved = true;
                     source.SetScrollPosition(next);
                     TerminalScrollState after = source.GetScrollState();
                     if (!after.Scrollable || !ValidScrollableState(after) || after.Position <= state.Position ||
                         System.Math.Abs(after.ViewSize - state.ViewSize) > 0.01)
-                        throw new System.InvalidOperationException("滚动位置或缓冲区发生意外变化，无法安全拼接。");
+                        throw new System.InvalidOperationException("The scroll position or buffer changed unexpectedly, so stitching cannot be performed safely.");
                     byte[] current = source.CaptureFrame();
                     TerminalScrollState captured = source.GetScrollState();
                     if (!captured.Scrollable || !ValidScrollableState(captured) ||
                         System.Math.Abs(captured.Position - after.Position) > 0.001 ||
                         System.Math.Abs(captured.ViewSize - after.ViewSize) > 0.01)
-                        throw new System.InvalidOperationException("截图时滚动位置或缓冲区发生变化。");
+                        throw new System.InvalidOperationException("The scroll position or buffer changed during capture.");
                     int overlap = FindOverlap(previous, current, source.Width, source.Height);
                     if (overlap == 0)
-                        throw new System.InvalidOperationException("无法唯一确定截图重叠区域，可能存在重复内容或屏幕变化。");
+                        throw new System.InvalidOperationException("Could not uniquely determine the capture overlap. Content may be duplicated or the screen may have changed.");
                     int addition = source.Height - overlap;
                     double expectedShift = source.Height * (captured.Position - state.Position) *
                         (100.0 - state.ViewSize) / (100.0 * state.ViewSize);
                     if (System.Math.Abs(addition - expectedShift) > System.Math.Max(4.0, source.Height * 0.05))
-                        throw new System.InvalidOperationException("图片重叠区域与滚动距离不一致，无法安全拼接。");
+                        throw new System.InvalidOperationException("The image overlap does not match the scroll distance, so stitching cannot be performed safely.");
                     height += addition;
                     if (height > MaxHeight || (long)height * source.Width > MaxPixels)
-                        throw new System.InvalidOperationException("长截图超过大小上限，未保存截图。");
+                        throw new System.InvalidOperationException("The long capture exceeded the size limit, and no capture was saved.");
                     pieces.Add(Slice(current, source.Width, overlap, addition));
                     previous = current;
                     state = captured;
                 }
                 if (height > MaxHeight || (long)height * source.Width > MaxPixels)
-                    throw new System.InvalidOperationException("截图超过大小上限。");
+                    throw new System.InvalidOperationException("The capture exceeded the size limit.");
                 byte[] combined = new byte[height * source.Width * 4];
                 int offset = 0;
                 foreach (byte[] piece in pieces)
@@ -126,13 +126,13 @@ namespace SundialityCapture
                         TerminalScrollState restored = source.GetScrollState();
                         if (!restored.Scrollable || !ValidScrollableState(restored) ||
                             System.Math.Abs(restored.Position - initial.Position) > 0.1)
-                            throw new System.InvalidOperationException("恢复后的滚动位置与原位置不一致。");
+                            throw new System.InvalidOperationException("The restored scroll position does not match the original position.");
                     }
                     catch (System.Exception ex)
                     {
                         result = null;
-                        failure = new System.InvalidOperationException("无法恢复 Xshell 原来的滚动位置：" + ex.Message +
-                            (failure == null ? "" : "\n截图错误：" + failure.Message), ex);
+                        failure = new System.InvalidOperationException("Could not restore Xshell's original scroll position: " + ex.Message +
+                            (failure == null ? "" : "\nCapture error: " + failure.Message), ex);
                     }
                 }
             }
@@ -170,7 +170,7 @@ namespace SundialityCapture
         {
             if (width < 32 || height < 32 || first == null || second == null ||
                 (long)width * height * 4 != first.Length || first.Length != second.Length)
-                throw new System.ArgumentException("无效的终端截图数据。");
+                throw new System.ArgumentException("Invalid terminal capture data.");
         }
 
         public static bool IsStable(byte[] first, byte[] second, int width, int height)

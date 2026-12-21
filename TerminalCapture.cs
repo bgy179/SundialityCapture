@@ -69,11 +69,11 @@ namespace SundialityCapture
             IntPtr target = GetAncestor(WindowFromPoint(point), 2);
             uint processId;
             if (target == IntPtr.Zero || GetWindowThreadProcessId(target, out processId) == 0)
-                throw new InvalidOperationException("无法找到点击位置的窗口。");
+                throw new InvalidOperationException("Could not find the window at the clicked position.");
             using (Process process = Process.GetProcessById((int)processId))
             {
                 if (!String.Equals(process.ProcessName, "Xshell", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("单击位置不是 Xshell 窗口，请重新选择或拖动截取区域。");
+                    throw new InvalidOperationException("The clicked position is not an Xshell window. Select again or drag a capture region.");
             }
 
             int extendedStyle = IntPtr.Size == 8 ? (int)GetWindowLong64(target, -20).ToInt64() : GetWindowLong32(target, -20);
@@ -86,11 +86,11 @@ namespace SundialityCapture
                 if (!wasTopMost)
                 {
                     if (!SetWindowPos(target, TopMost, 0, 0, 0, 0, 0x0003))
-                        throw new InvalidOperationException("无法将 Xshell 窗口置顶。");
+                        throw new InvalidOperationException("Could not make the Xshell window always on top.");
                     changedTopMost = true;
                 }
                 if (!SetForegroundWindow(target) || GetAncestor(GetForegroundWindow(), 2) != target)
-                    throw new InvalidOperationException("无法激活 Xshell 窗口。");
+                    throw new InvalidOperationException("Could not activate the Xshell window.");
                 Thread.Sleep(200);
                 result = CaptureActive(target, clicked);
             }
@@ -107,8 +107,8 @@ namespace SundialityCapture
                         result.Dispose();
                         result = null;
                     }
-                    failure = new InvalidOperationException("无法恢复 Xshell 原来的置顶状态。" +
-                        (failure == null ? "" : "\n截图错误：" + failure.Message), failure);
+                    failure = new InvalidOperationException("Could not restore Xshell's previous always-on-top state." +
+                        (failure == null ? "" : "\nCapture error: " + failure.Message), failure);
                 }
             }
             if (failure != null)
@@ -138,19 +138,19 @@ namespace SundialityCapture
                     break;
             }
             if (text == null || textElement.Current.ControlType == ControlType.Edit)
-                throw new InvalidOperationException("无法识别点击位置的终端文本；该 Xshell 版本或控件可能不提供所需的辅助功能接口。");
+                throw new InvalidOperationException("Could not identify terminal text at the clicked position. This Xshell version or control may not provide the required accessibility interface.");
 
             System.Windows.Rect bounds = textElement.Current.BoundingRectangle;
             Rectangle area = Rectangle.FromLTRB((int)Math.Ceiling(bounds.Left), (int)Math.Ceiling(bounds.Top),
                 (int)Math.Floor(bounds.Right), (int)Math.Floor(bounds.Bottom));
             if (!area.Contains(clicked) || area.Width < 32 || area.Height < 32)
-                throw new InvalidOperationException("无法确定终端内容区。");
+                throw new InvalidOperationException("Could not determine the terminal content area.");
             bool onOneScreen = false;
             foreach (Screen screen in Screen.AllScreens)
                 if (screen.Bounds.Contains(area))
                     onOneScreen = true;
             if (!onOneScreen)
-                throw new InvalidOperationException("请将终端内容区完整移到同一个显示器上。");
+                throw new InvalidOperationException("Move the entire terminal content area to the same monitor.");
 
             TextPatternRange line = text.RangeFromPoint(new System.Windows.Point(clicked.X, clicked.Y));
             line.ExpandToEnclosingUnit(TextUnit.Line);
@@ -165,11 +165,11 @@ namespace SundialityCapture
                 }
             }
             if (lineTop < area.Top || lineTop >= area.Bottom)
-                throw new InvalidOperationException("无法确定点击位置所在的终端行，请点击一行可见文字。");
+                throw new InvalidOperationException("Could not determine the terminal line at the clicked position. Click visible text.");
 
             object scrollObject;
             if (!textElement.TryGetCurrentPattern(ScrollPattern.Pattern, out scrollObject))
-                throw new InvalidOperationException("终端没有提供可验证的滚动接口，无法安全地截取长图。");
+                throw new InvalidOperationException("The terminal does not provide a verifiable scrolling interface, so a safe long capture is not possible.");
             ScrollPattern scroll = (ScrollPattern)scrollObject;
             StitchedFrame frame = TerminalStitching.Capture(
                 new WindowFrameSource(target, textElement, area, lineTop - area.Top, scroll));
@@ -257,7 +257,7 @@ namespace SundialityCapture
                 {
                     pixels = Pixels(second);
                     if (!TerminalStitching.IsStable(before, pixels, area.Width, area.Height))
-                        throw new InvalidOperationException("终端画面正在变化，无法安全截图。");
+                        throw new InvalidOperationException("The terminal screen is changing, so it cannot be captured safely.");
                     return second;
                 }
                 catch
@@ -304,19 +304,19 @@ namespace SundialityCapture
         private static void CheckCancelled()
         {
             if ((GetAsyncKeyState((int)Keys.Escape) & 0x8000) != 0)
-                throw new OperationCanceledException("已取消终端长截图。");
+                throw new OperationCanceledException("Terminal long capture cancelled.");
         }
 
         private static void CheckWindow(IntPtr target, AutomationElement element, Rectangle area)
         {
             CheckCancelled();
             if (!IsWindow(target) || !IsWindowVisible(target) || GetAncestor(GetForegroundWindow(), 2) != target)
-                throw new InvalidOperationException("Xshell 窗口已关闭、隐藏或失去焦点。");
+                throw new InvalidOperationException("The Xshell window has closed, been hidden, or lost focus.");
             System.Windows.Rect current = element.Current.BoundingRectangle;
             Rectangle actual = Rectangle.FromLTRB((int)Math.Ceiling(current.Left), (int)Math.Ceiling(current.Top),
                 (int)Math.Floor(current.Right), (int)Math.Floor(current.Bottom));
             if (actual != area)
-                throw new InvalidOperationException("终端窗口的位置或大小已变化。");
+                throw new InvalidOperationException("The terminal window's position or size has changed.");
             bool foundTarget = false;
             bool covered = false;
             bool checkFailed = false;
@@ -347,7 +347,7 @@ namespace SundialityCapture
             EnumWindows(callback, IntPtr.Zero);
             GC.KeepAlive(callback);
             if (covered || checkFailed || !foundTarget)
-                throw new InvalidOperationException("终端内容区被其他窗口遮挡，或无法确认窗口状态。");
+                throw new InvalidOperationException("The terminal content area is obscured by another window, or the window state cannot be verified.");
         }
     }
 
@@ -363,7 +363,7 @@ namespace SundialityCapture
         {
             this.image = image;
             Selection = new Rectangle(0, 0, image.Width, image.Height);
-            Text = "终端长截图预览";
+            Text = "Terminal Long Capture Preview";
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(900, 700);
             MinimumSize = new Size(450, 300);
@@ -372,20 +372,20 @@ namespace SundialityCapture
             FlowLayoutPanel toolbar = new FlowLayoutPanel();
             toolbar.Dock = DockStyle.Top;
             toolbar.Height = 45;
-            Button save = new Button { Text = "保存", AutoSize = true };
+            Button save = new Button { Text = "Save", AutoSize = true };
             save.Click += delegate { DialogResult = DialogResult.OK; };
-            Button reset = new Button { Text = "恢复完整图片", AutoSize = true };
+            Button reset = new Button { Text = "Restore Full Image", AutoSize = true };
             reset.Click += delegate
             {
                 Selection = new Rectangle(0, 0, image.Width, image.Height);
                 picture.Invalidate();
             };
-            Button cancel = new Button { Text = "取消", AutoSize = true };
+            Button cancel = new Button { Text = "Cancel", AutoSize = true };
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
             toolbar.Controls.Add(save);
             toolbar.Controls.Add(reset);
             toolbar.Controls.Add(cancel);
-            toolbar.Controls.Add(new Label { Text = "拖动选择裁剪区域，未选择时保存完整图片", AutoSize = true, Padding = new Padding(6, 8, 0, 0) });
+            toolbar.Controls.Add(new Label { Text = "Drag to select a crop area; save the full image if nothing is selected", AutoSize = true, Padding = new Padding(6, 8, 0, 0) });
 
             Panel panel = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             picture = new PictureBox { Image = image, Size = image.Size, SizeMode = PictureBoxSizeMode.Normal };

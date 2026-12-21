@@ -1,22 +1,22 @@
 # Sundiality Capture
 
-Windows 桌面截图工具，无需安装额外软件。
+Windows desktop capture tool with no additional software required.
 
-## 使用
+## Usage
 
-1. 将整个文件夹复制到 Windows 10 或 Windows 11。
-2. 双击 `Start.bat` 启动。
-3. 点击“区域截图”，拖动鼠标选择区域；按 Esc 取消。也可以点击“全屏截图”截取所有显示器。
-4. 终端长截图：点击“区域截图”后，单击 Xshell 终端中要开始截图的文字行。程序尝试从该行滚动截取到缓冲区底部，随后可预览、拖动选择裁剪区域并保存；截图期间可按住 Esc 取消。后续命令也会包含在图片中。
-5. 截图保存为 PNG，并显示在窗口中。双击文件名可重命名，双击缩略图打开图片，或点击“打开保存文件夹”查看文件。
-6. 选中缩略图后，可点击“重命名”修改文件名（需保留 `.png` 扩展名），或点击“删除”并确认永久删除文件。
+1. Copy the entire folder to Windows 10 or Windows 11.
+2. Double-click `Start.bat` to start the application.
+3. Click "Region Capture" and drag to select an area, or press Esc to cancel. Click "Full Screen" to capture all monitors.
+4. For a terminal long capture, click "Region Capture" and then click a text line in Xshell where the capture should begin. The application scrolls from that line to the bottom of the buffer, then provides a preview where you can select a crop area and save the image. Hold Esc during capture to cancel. Subsequent terminal output will be included in the image.
+5. Captures are saved as PNG files and shown in the window. Double-click a file name to rename it, double-click a thumbnail to open it, or click "Open Save Folder" to view files.
+6. With a thumbnail selected, click "Rename" to change the file name (keep the `.png` extension), or click "Delete" and confirm permanent deletion.
 
-图片保存在当前用户的“图片”文件夹下的 `SundialityCapture` 文件夹中。列表仅包含本次运行截取的图片；关闭程序不会删除已保存的图片。
+Images are saved in the `SundialityCapture` folder under the current user's Pictures folder. The list contains only images captured during this run; closing the application does not delete saved images.
 
-终端长截图是实验功能，面向 Xshell 7/8，但尚未在实际 Xshell 上验证。它依赖终端控件同时提供 Windows UI Automation 的文本和滚动接口；如果接口不可用，会提示失败，不会通过模拟鼠标滚轮向远程程序发送输入。请将终端内容区完整放在同一显示器内，并在截图期间保持窗口可见、不要操作或改变输出。画面变化、遮挡或拼接不确定时会中止；程序会尝试恢复原来的滚动和置顶状态。长截图上限为 24000 像素高和 1600 万像素。
+Terminal long capture is experimental and intended for Xshell 7/8, but it has not yet been validated on a real Xshell installation. It requires the terminal control to provide both Windows UI Automation text and scrolling interfaces. If these interfaces are unavailable, the application reports a failure and does not simulate mouse-wheel input to the remote application. Keep the complete terminal content area on one monitor and leave the window visible during capture without operating it or changing its output. Capture stops if the screen changes, becomes obscured, or cannot be stitched reliably. The application attempts to restore the original scroll position and always-on-top state. Long captures are limited to 24,000 pixels high and 16 million pixels.
 
-程序使用 Windows 自带的 Windows PowerShell 5.1 和 .NET Framework Windows Forms。请保留启动文件、`SundialityCapture.cs`、`TerminalCapture.cs` 和 `TerminalStitching.cs` 在同一文件夹内。如果系统策略禁止运行 PowerShell 脚本，请联系系统管理员。
+The application uses the Windows-provided Windows PowerShell 5.1 and .NET Framework Windows Forms. Keep the startup files, `SundialityCapture.cs`, `TerminalCapture.cs`, and `TerminalStitching.cs` in the same folder. If system policy prevents PowerShell scripts from running, contact the system administrator.
 
-程序窗口和任务栏使用内置的截图图标，无需额外的图标文件。
+The application window and taskbar use the built-in capture icon; no additional icon file is required.
 
-开发时可使用 .NET 8 SDK 运行 `dotnet run --project tests/TerminalStitching.Tests.csproj`，模拟验证拼接与滚动恢复；模拟不能替代 Windows 和 Xshell 实测。
+During development, use the .NET 8 SDK and run `dotnet run --project tests/TerminalStitching.Tests.csproj` to simulate stitching and scroll restoration. The simulation cannot replace real-world testing on Windows and Xshell.

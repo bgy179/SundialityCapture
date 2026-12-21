@@ -52,13 +52,13 @@ internal static class TerminalStitchingTests
         public void SetScrollPosition(double position)
         {
             if (Moves > 0 && position == originalPosition && FailRestore)
-                throw new InvalidOperationException("模拟恢复失败");
+                throw new InvalidOperationException("Simulated restore failure");
             if (position != originalPosition)
             {
                 Moves++;
                 Position = position;
                 if (FailMove)
-                    throw new InvalidOperationException("模拟滚动失败");
+                    throw new InvalidOperationException("Simulated scroll failure");
             }
             Position = position;
         }
@@ -66,7 +66,7 @@ internal static class TerminalStitchingTests
         public void Check()
         {
             if (CancelAfterMove && Moves > 0)
-                throw new OperationCanceledException("模拟取消");
+                throw new OperationCanceledException("Simulated cancellation");
         }
 
         public byte[] CaptureFrame()
@@ -134,7 +134,7 @@ internal static class TerminalStitchingTests
             Convert.ToBase64String(oneScreen.Expected()), "Single-screen capture incorrect");
 
         FakeTerminal repeated = new FakeTerminal(64, 128, 400, 18, 17, true);
-        ExpectFailure(repeated, "无法唯一确定");
+        ExpectFailure(repeated, "Could not uniquely determine");
         Assert(repeated.Position == 17, "Ambiguous capture did not restore position");
 
         FakeTerminal cancelled = new FakeTerminal(64, 128, 400, 18, 17, false);
@@ -151,26 +151,26 @@ internal static class TerminalStitchingTests
 
         FakeTerminal failedMove = new FakeTerminal(64, 128, 400, 18, 17, false);
         failedMove.FailMove = true;
-        ExpectFailure(failedMove, "模拟滚动失败");
+        ExpectFailure(failedMove, "Simulated scroll failure");
         Assert(failedMove.Position == 17, "Failed scroll did not restore position");
 
         FakeTerminal wrongMovement = new FakeTerminal(64, 128, 400, 18, 17, false);
         wrongMovement.IncorrectMovement = true;
-        ExpectFailure(wrongMovement, "与滚动距离不一致");
+        ExpectFailure(wrongMovement, "does not match the scroll distance");
         Assert(wrongMovement.Position == 17, "Incorrect movement did not restore position");
 
         FakeTerminal changed = new FakeTerminal(64, 128, 400, 18, 17, false);
         changed.ChangeBufferAfterMove = true;
-        ExpectFailure(changed, "缓冲区发生意外变化");
+        ExpectFailure(changed, "buffer changed unexpectedly");
         Assert(changed.Position == 17, "Changed buffer did not restore position");
 
         FakeTerminal firstFrameChanged = new FakeTerminal(64, 128, 400, 18, 17, false);
         firstFrameChanged.ChangeDuringFirstFrame = true;
-        ExpectFailure(firstFrameChanged, "截图时滚动位置或缓冲区发生变化");
+        ExpectFailure(firstFrameChanged, "scroll position or buffer changed during capture");
         Assert(firstFrameChanged.Moves == 0, "Scrolled after the initial frame changed");
 
         FakeTerminal invalidPosition = new FakeTerminal(64, 128, 400, 18, double.NaN, false);
-        ExpectFailure(invalidPosition, "无法确定终端的滚动位置");
+        ExpectFailure(invalidPosition, "Could not determine the terminal scroll position");
 
         FakeTerminal pixels = new FakeTerminal(64, 128, 400, 18, 0, false);
         byte[] before = pixels.CaptureFrame();
@@ -186,7 +186,7 @@ internal static class TerminalStitchingTests
 
         FakeTerminal restoreFailure = new FakeTerminal(64, 128, 400, 18, 17, true);
         restoreFailure.FailRestore = true;
-        ExpectFailure(restoreFailure, "无法恢复");
+        ExpectFailure(restoreFailure, "Could not restore");
 
         Console.WriteLine("Terminal capture simulations passed.");
     }
