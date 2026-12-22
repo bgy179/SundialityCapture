@@ -34,14 +34,24 @@ To run the macOS automated tests: `bash macos/tests/run.sh`.
 ## Replace pictures in a Word template
 
 On either platform, select the candidate screenshots in the main window and
-click **Replace Template Pictures**. Open a `.docx` template and check the
-template pictures to include in matching. Confirm the upload to DeepSeek, then
-review and adjust the suggestions before saving a separate `.docx` file. You
-can also select replacements manually, reuse a screenshot, or leave pictures
+click **Replace Template Pictures**. Open a `.docx` template to automatically
+run offline perceptual-hash matching on all its pictures. You can change which
+template pictures are checked and choose **Suggest matches locally** to run it
+again, or choose **Suggest matches with DeepSeek** and confirm the upload.
+Review and adjust suggestions before saving a separate `.docx` file. You can
+also select replacements manually, reuse a screenshot, or leave pictures
 unchanged. The original template is not modified.
 
-Only checked template pictures and the selected candidate screenshots are sent
-to DeepSeek; do not upload sensitive information without authorization. Model
+Local matching uses a 64-bit difference hash; it requires no model or network
+access. It selects the nearest candidate for each picture and shows its hash
+similarity and distance. If candidates are tied, the first is selected and
+the tie is marked. There is no minimum similarity, and the same candidate can
+be selected more than once. Similar-looking screens or different text can
+produce misleading scores, so review every replacement. Unsupported images
+cause local matching to fail without changing the current selections.
+
+When DeepSeek matching is chosen, only checked template pictures and the selected
+candidate screenshots are sent to DeepSeek; do not upload sensitive information without authorization. Model
 usage may incur charges. The feature replaces embedded images in the main
 document, headers, and footers; it does not edit the text. Existing image
 dimensions and cropping are retained, so screenshots with different aspect

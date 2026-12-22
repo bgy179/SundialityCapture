@@ -30,6 +30,21 @@ func png(_ image: CGImage) throws -> Data {
     return data
 }
 
+func gradient(reverse: Bool) throws -> Data {
+    guard let context = CGContext(data: nil, width: 180, height: 160, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        throw TestFailure.failed("Could not create gradient context")
+    }
+    for x in 0..<9 {
+        let value = CGFloat((reverse ? 8 - x : x) * 31) / 255
+        context.setFillColor(CGColor(red: value, green: value, blue: value, alpha: 1))
+        context.fill(CGRect(x: x * 20, y: 0, width: 20, height: 160))
+    }
+    guard let image = context.makeImage() else { throw TestFailure.failed("Could not create gradient") }
+    return try png(image)
+}
+
 func unzip(_ path: URL, entry: String) throws -> Data {
     let process = Process()
     let output = Pipe()
@@ -115,6 +130,21 @@ final class MockKeychain {
 @main
 struct Tests {
     static func main() async throws {
+        let ascending = try gradient(reverse: false)
+        let descending = try gradient(reverse: true)
+        let nearest = try ImageHash.match(originals: [ascending], candidates: [descending, ascending])[0]
+        try expect(nearest.candidate == 1 && nearest.distance == 0 && !nearest.tied,
+                   "Local matching did not select the identical image")
+        let tied = try ImageHash.match(originals: [ascending], candidates: [ascending, ascending])[0]
+        try expect(tied.tied && tied.candidate == 0, "Ties must select the first candidate")
+        let distant = try ImageHash.match(originals: [ascending], candidates: [descending])[0]
+        try expect(distant.distance > 10 && distant.candidate == 0,
+                   "The closest candidate must be returned even for dissimilar images")
+        do {
+            _ = try ImageHash.match(originals: [Data([1, 2])], candidates: [ascending])
+            throw TestFailure.failed("Invalid images must fail local matching")
+        } catch is ReportError {}
+
         let keychain = MockKeychain()
         let store = KeychainAPIKeyStore(operations: keychain.operations)
         let empty = try store.load()

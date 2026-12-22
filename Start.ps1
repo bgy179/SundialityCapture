@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 try {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
-    $files = 'SundialityCapture.cs', 'TerminalStitching.cs', 'TerminalCapture.cs', 'DeepSeekReport.cs', 'DeepSeekSettings.cs', 'WordReport.cs', 'DocxPictureSwap.cs', 'TemplateSwapForm.cs'
+    $files = 'SundialityCapture.cs', 'TerminalStitching.cs', 'TerminalCapture.cs', 'DeepSeekReport.cs', 'DeepSeekSettings.cs', 'WordReport.cs', 'DocxPictureSwap.cs', 'ImageHash.cs', 'TemplateSwapForm.cs'
     $source = ($files | ForEach-Object {
         Get-Content -LiteralPath (Join-Path $PSScriptRoot $_) -Raw -Encoding UTF8
     }) -join "`n"

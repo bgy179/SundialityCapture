@@ -11,6 +11,7 @@ struct TemplateSwapView: View {
     @State private var candidates: [Data] = []
     @State private var selected: Set<Int> = []
     @State private var matches: [Int: Int] = [:]
+    @State private var similarities: [Int: ImageHashMatch] = [:]
     @State private var busy = false
     @State private var state = "Choose a .docx template."
 
@@ -20,7 +21,7 @@ struct TemplateSwapView: View {
                 Button("Choose Word template...") { chooseTemplate() }.disabled(busy)
                 Text(templateURL?.lastPathComponent ?? "No template selected").lineLimit(1)
             }
-            Text("Select template pictures to send for matching. Review or change every suggestion before saving.")
+            Text("Select template pictures for matching. Review or change every suggestion before saving.")
                 .font(.caption)
             ScrollView {
                 VStack(alignment: .leading) {
@@ -45,6 +46,10 @@ struct TemplateSwapView: View {
                                 if let index = matches[picture.id], candidates.indices.contains(index) {
                                     pictureView(candidates[index])
                                 }
+                                if let score = similarities[picture.id] {
+                                    Text("Closest #\(score.candidate + 1): \((64 - score.distance) * 100 / 64)%\n\(score.distance)/64\(score.tied ? " (tie)" : "")")
+                                        .font(.caption)
+                                }
                             }.padding(4)
                         }
                     }
@@ -52,6 +57,9 @@ struct TemplateSwapView: View {
             }
             Text(state).font(.caption)
             HStack {
+                Button("Suggest matches locally") { suggestLocal() }
+                    .disabled(busy || selected.isEmpty || candidates.count != images.count)
+                    .keyboardShortcut(.defaultAction)
                 Button("Suggest matches with DeepSeek") { suggest() }
                     .disabled(busy || selected.isEmpty || candidates.count != images.count)
                 Button("Save replaced Word...") { save() }.disabled(busy || matches.isEmpty)
@@ -110,15 +118,45 @@ struct TemplateSwapView: View {
         busy = true
         state = "Reading template..."
         Task {
+            var loadedTemplate = false
             do {
                 let loaded = try await Task.detached { try DocxPictureSwap.load(url) }.value
                 template = loaded
                 templateURL = url
-                selected = []
+                selected = Set(loaded.pictures.map { $0.id })
                 matches = [:]
+                similarities = [:]
                 state = "\(loaded.pictures.count) template pictures found."
+                loadedTemplate = true
             } catch {
                 state = "Could not read template."
+                showError(error)
+            }
+            busy = false
+            if loadedTemplate { suggestLocal() }
+        }
+    }
+
+    private func suggestLocal() {
+        guard let template = template else { return }
+        let indices = selected.sorted()
+        let originals = indices.map { template.pictures[$0].data }
+        let screenshots = candidates
+        busy = true
+        state = "Matching pictures locally..."
+        Task {
+            do {
+                let result = try await Task.detached {
+                    try ImageHash.match(originals: originals, candidates: screenshots)
+                }.value
+                for (index, score) in result.enumerated() {
+                    let id = indices[index]
+                    similarities[id] = score
+                    matches[id] = score.candidate
+                }
+                state = "\(result.count) local suggestions. Ties use the first candidate; review all matches before saving."
+            } catch {
+                state = "Could not match pictures locally."
                 showError(error)
             }
             busy = false
@@ -147,7 +185,10 @@ struct TemplateSwapView: View {
         Task {
             do {
                 let result = try await DeepSeekClient().matchImages(key: key, templateImages: originals, candidates: screenshots)
-                for id in indices { matches.removeValue(forKey: id) }
+                for id in indices {
+                    matches.removeValue(forKey: id)
+                    similarities.removeValue(forKey: id)
+                }
                 for (index, candidate) in result { matches[indices[index]] = candidate }
                 state = "\(result.count) suggestions received. Review them before saving."
             } catch {

@@ -1,8 +1,13 @@
 $ErrorActionPreference = 'Stop'
 
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
 $report = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\WordReport.cs') -Raw -Encoding UTF8
 $swap = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\DocxPictureSwap.cs') -Raw -Encoding UTF8
+$hash = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\ImageHash.cs') -Raw -Encoding UTF8
+$form = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\TemplateSwapForm.cs') -Raw -Encoding UTF8
+$client = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\DeepSeekReport.cs') -Raw -Encoding UTF8
+$settings = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\DeepSeekSettings.cs') -Raw -Encoding UTF8
 $tests = @'
 namespace SundialityCapture
 {
@@ -12,6 +17,9 @@ namespace SundialityCapture
     using System.Drawing.Imaging;
     using System.IO;
     using System.IO.Compression;
+    using System.Reflection;
+    using System.Threading;
+    using System.Windows.Forms;
     using System.Xml;
 
     public static class DocxPictureSwapTests
@@ -31,12 +39,81 @@ namespace SundialityCapture
             }
         }
 
+        private static byte[] Gradient(bool reverse)
+        {
+            using (Bitmap image = new Bitmap(180, 160))
+            using (Graphics graphics = Graphics.FromImage(image))
+            using (MemoryStream output = new MemoryStream())
+            {
+                for (int x = 0; x < 9; x++)
+                {
+                    int value = (reverse ? 8 - x : x) * 31;
+                    using (Brush brush = new SolidBrush(Color.FromArgb(value, value, value)))
+                        graphics.FillRectangle(brush, x * 20, 0, 20, 160);
+                }
+                image.Save(output, ImageFormat.Png);
+                return output.ToArray();
+            }
+        }
+
+        private static void TestLocalSelection(string directory, byte[] original, byte[] candidate)
+        {
+            string originalPath = Path.Combine(directory, "hash-original.png");
+            string candidatePath = Path.Combine(directory, "hash-candidate.png");
+            string copyPath = Path.Combine(directory, "hash-candidate-copy.png");
+            string documentPath = Path.Combine(directory, "hash-template.docx");
+            File.WriteAllBytes(originalPath, original);
+            File.WriteAllBytes(candidatePath, candidate);
+            File.WriteAllBytes(copyPath, candidate);
+            WordReport.Save("Template", new string[] { originalPath }, documentPath);
+            SynchronizationContext previous = SynchronizationContext.Current;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                using (TemplateSwapForm form = new TemplateSwapForm(new string[] { candidatePath, copyPath }))
+                {
+                    BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                    Type type = typeof(TemplateSwapForm);
+                    type.GetMethod("SetTemplate", flags).Invoke(form, new object[] { DocxPictureSwap.Load(documentPath) });
+                    type.GetMethod("SuggestLocal", flags).Invoke(form, new object[] { form, EventArgs.Empty });
+                    FieldInfo busy = type.GetField("busy", flags);
+                    DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+                    while ((bool)busy.GetValue(form) && DateTime.UtcNow < deadline)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    Assert(!(bool)busy.GetValue(form), "Local matching did not finish.");
+                    System.Collections.IList rows = (System.Collections.IList)type.GetField("rows", flags).GetValue(form);
+                    object row = rows[0];
+                    ComboBox choice = (ComboBox)row.GetType().GetField("Choice").GetValue(row);
+                    Assert(choice.SelectedIndex == 1, "The nearest candidate was not selected in the dropdown.");
+                }
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        }
+
         public static void Run()
         {
+            byte[] ascending = Gradient(false);
+            byte[] descending = Gradient(true);
+            ImageHashMatch hashMatch = ImageHash.Match(new byte[][] { ascending }, new byte[][] { descending, ascending })[0];
+            Assert(hashMatch.Candidate == 1 && hashMatch.Distance == 0 && !hashMatch.Tied,
+                "Local matching did not select the identical image.");
+            hashMatch = ImageHash.Match(new byte[][] { ascending }, new byte[][] { ascending, ascending })[0];
+            Assert(hashMatch.Tied && hashMatch.Candidate == 0, "Ties must select the first candidate.");
+            hashMatch = ImageHash.Match(new byte[][] { ascending }, new byte[][] { descending })[0];
+            Assert(hashMatch.Distance > 10 && hashMatch.Candidate == 0,
+                "The closest candidate must be returned even for dissimilar images.");
+            bool invalidImage = false;
+            try { ImageHash.Match(new byte[][] { new byte[] { 1, 2 } }, new byte[][] { ascending }); }
+            catch (ArgumentException) { invalidImage = true; }
+            Assert(invalidImage, "Invalid images must fail local matching.");
             string dir = Path.Combine(Path.GetTempPath(), "SundialitySwapTest-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
             {
+                TestLocalSelection(dir, ascending, descending);
                 string first = Path.Combine(dir, "first.png");
                 string second = Path.Combine(dir, "second.png");
                 using (Bitmap image = new Bitmap(4, 3))
@@ -94,6 +171,6 @@ namespace SundialityCapture
     }
 }
 '@
-Add-Type -TypeDefinition ($report + "`n" + $swap + "`n" + $tests) -ReferencedAssemblies System.Drawing, System.Security, System.IO.Compression, System.Xml, System.Core
+Add-Type -TypeDefinition ($report + "`n" + $swap + "`n" + $hash + "`n" + $form + "`n" + $client + "`n" + $settings + "`n" + $tests) -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Security, System.Web.Extensions, System.IO.Compression, System.Xml, System.Core
 [SundialityCapture.DocxPictureSwapTests]::Run()
 Write-Output 'Word template picture replacement tests passed.'

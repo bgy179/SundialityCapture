@@ -16,6 +16,7 @@ namespace SundialityCapture
             public DocxPicture Picture;
             public CheckBox Include;
             public ComboBox Choice;
+            public Label Similarity;
         }
 
         private readonly string[] paths;
@@ -27,6 +28,7 @@ namespace SundialityCapture
         private readonly Label status;
         private readonly Button browse;
         private readonly Button suggest;
+        private readonly Button suggestLocal;
         private readonly Button save;
         private DocxPictureSwap template;
         private string templatePath;
@@ -73,7 +75,7 @@ namespace SundialityCapture
             browse.Click += ChooseTemplate;
             header.Controls.Add(browse);
             header.Controls.Add(new Label {
-                Text = "Select template pictures to send for matching. Review or change every suggestion before saving.",
+                Text = "Select template pictures for matching. Review or change every suggestion before saving.",
                 AutoSize = true, Padding = new Padding(5, 8, 0, 0)
             });
             layout.Controls.Add(header, 0, 0);
@@ -82,17 +84,21 @@ namespace SundialityCapture
             status = new Label { Text = "Choose a .docx template.", AutoSize = true };
             layout.Controls.Add(status, 0, 2);
             FlowLayoutPanel buttons = new FlowLayoutPanel { AutoSize = true };
+            suggestLocal = new Button { Text = "Suggest matches locally", AutoSize = true };
+            suggestLocal.Click += SuggestLocal;
             suggest = new Button { Text = "Suggest matches with DeepSeek", AutoSize = true };
             suggest.Click += Suggest;
             save = new Button { Text = "Save replaced Word...", AutoSize = true };
             save.Click += SaveDocument;
             Button close = new Button { Text = "Close", AutoSize = true };
             close.Click += delegate { Close(); };
+            buttons.Controls.Add(suggestLocal);
             buttons.Controls.Add(suggest);
             buttons.Controls.Add(save);
             buttons.Controls.Add(close);
             layout.Controls.Add(buttons, 0, 3);
             Controls.Add(layout);
+            AcceptButton = suggestLocal;
             UpdateButtons();
         }
 
@@ -113,6 +119,7 @@ namespace SundialityCapture
                 string path = dialog.FileName;
                 SetBusy(true);
                 status.Text = "Reading template...";
+                bool loadedTemplate = false;
                 try
                 {
                     DocxPictureSwap loaded = await Task.Run(delegate { return DocxPictureSwap.Load(path); });
@@ -122,6 +129,7 @@ namespace SundialityCapture
                     template = loaded;
                     templatePath = path;
                     status.Text = loaded.Pictures.Count + " template pictures found.";
+                    loadedTemplate = true;
                 }
                 catch (Exception ex)
                 {
@@ -133,6 +141,7 @@ namespace SundialityCapture
                     MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 finally { SetBusy(false); }
+                if (loadedTemplate) SuggestLocal(this, EventArgs.Empty);
             }
         }
 
@@ -142,7 +151,7 @@ namespace SundialityCapture
             foreach (DocxPicture picture in loaded.Pictures)
             {
                 FlowLayoutPanel line = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(4) };
-                CheckBox include = new CheckBox { AutoSize = true, Margin = new Padding(4, 30, 4, 4) };
+                CheckBox include = new CheckBox { AutoSize = true, Checked = true, Margin = new Padding(4, 30, 4, 4) };
                 include.CheckedChanged += delegate { UpdateButtons(); };
                 line.Controls.Add(include);
                 PictureBox original = new PictureBox { Size = new Size(120, 80), SizeMode = PictureBoxSizeMode.Zoom };
@@ -175,8 +184,10 @@ namespace SundialityCapture
                     UpdateButtons();
                 };
                 line.Controls.Add(preview);
+                Label similarity = new Label { AutoSize = true, Padding = new Padding(5, 10, 0, 0) };
+                line.Controls.Add(similarity);
                 list.Controls.Add(line);
-                rows.Add(new Row { Picture = picture, Include = include, Choice = choice });
+                rows.Add(new Row { Picture = picture, Include = include, Choice = choice, Similarity = similarity });
             }
         }
 
@@ -186,6 +197,34 @@ namespace SundialityCapture
             rows.Clear();
             foreach (Image image in templateThumbnails) image.Dispose();
             templateThumbnails.Clear();
+        }
+
+        private async void SuggestLocal(object sender, EventArgs e)
+        {
+            List<Row> selected = rows.Where(r => r.Include.Checked).ToList();
+            if (selected.Count == 0) return;
+            byte[][] originals = selected.Select(r => r.Picture.Data).ToArray();
+            SetBusy(true);
+            status.Text = "Matching pictures locally...";
+            try
+            {
+                ImageHashMatch[] result = await Task.Run(delegate { return ImageHash.Match(originals, candidates); });
+                for (int i = 0; i < selected.Count; i++)
+                {
+                    ImageHashMatch match = result[i];
+                    selected[i].Choice.SelectedIndex = match.Candidate + 1;
+                    selected[i].Similarity.Text = "Closest #" + (match.Candidate + 1) + ": " +
+                        ((64 - match.Distance) * 100 / 64) + "%\n" + match.Distance + "/64" +
+                        (match.Tied ? " (tie)" : "");
+                }
+                status.Text = result.Length + " local suggestions. Ties use the first candidate; review all matches before saving.";
+            }
+            catch (Exception ex)
+            {
+                status.Text = "Could not match pictures locally.";
+                MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally { SetBusy(false); }
         }
 
         private async void Suggest(object sender, EventArgs e)
@@ -205,7 +244,7 @@ namespace SundialityCapture
             try
             {
                 Dictionary<int, int> result = await Task.Run(delegate { return DeepSeekClient.MatchImages(key, originals, candidates); });
-                foreach (Row row in selected) row.Choice.SelectedIndex = 0;
+                foreach (Row row in selected) { row.Choice.SelectedIndex = 0; row.Similarity.Text = ""; }
                 foreach (KeyValuePair<int, int> match in result) selected[match.Key].Choice.SelectedIndex = match.Value + 1;
                 status.Text = result.Count + " suggestions received. Review them before saving.";
             }
@@ -266,6 +305,7 @@ namespace SundialityCapture
         private void UpdateButtons()
         {
             browse.Enabled = !busy;
+            suggestLocal.Enabled = !busy && rows.Any(r => r.Include.Checked);
             suggest.Enabled = !busy && rows.Any(r => r.Include.Checked);
             save.Enabled = !busy && rows.Any(r => r.Choice.SelectedIndex > 0);
         }
