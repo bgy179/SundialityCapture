@@ -3,6 +3,11 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
+func selectedTemplateReplacements(matches: [Int: Int], selected: Set<Int>, candidates: [Data]) -> [Int: Data] {
+    Dictionary(uniqueKeysWithValues: matches.filter { selected.contains($0.key) }
+        .map { ($0.key, candidates[$0.value]) })
+}
+
 struct TemplateSwapView: View {
     let images: [URL]
     @Environment(\.dismiss) private var dismiss
@@ -21,8 +26,16 @@ struct TemplateSwapView: View {
                 Button("Choose Word template...") { chooseTemplate() }.disabled(busy)
                 Text(templateURL?.lastPathComponent ?? "No template selected").lineLimit(1)
             }
-            Text("Select template pictures for matching. Review or change every suggestion before saving.")
+            Text("Select template pictures to include in matching and replacement. Review or change every suggestion before saving.")
                 .font(.caption)
+            HStack {
+                Button("Select all") {
+                    if let template = template { selected = Set(template.pictures.map { $0.id }) }
+                }
+                .disabled(busy || selected.count == (template?.pictures.count ?? 0))
+                Button("Deselect all") { selected.removeAll() }
+                    .disabled(busy || selected.isEmpty)
+            }
             ScrollView {
                 VStack(alignment: .leading) {
                     if let template = template {
@@ -62,7 +75,8 @@ struct TemplateSwapView: View {
                     .keyboardShortcut(.defaultAction)
                 Button("Suggest matches with DeepSeek") { suggest() }
                     .disabled(busy || selected.isEmpty || candidates.count != images.count)
-                Button("Save replaced Word...") { save() }.disabled(busy || matches.isEmpty)
+                Button("Save replaced Word...") { save() }
+                    .disabled(busy || !matches.keys.contains(where: { selected.contains($0) }))
                 Spacer()
                 Button("Close") { dismiss() }.disabled(busy)
             }
@@ -215,13 +229,22 @@ struct TemplateSwapView: View {
             showError(ReportError.message("Choose a different file to keep the original template unchanged."))
             return
         }
-        let replacements = Dictionary(uniqueKeysWithValues: matches.map { ($0.key, candidates[$0.value]) })
+        let replacements = selectedTemplateReplacements(matches: matches, selected: selected, candidates: candidates)
         busy = true
         state = "Saving updated document..."
         Task {
             do {
                 try await Task.detached { try template.save(to: destination, replacements: replacements) }.value
                 state = "Updated Word document saved."
+                let alert = NSAlert()
+                alert.messageText = "Open the saved Word document for editing?"
+                alert.informativeText = "The document will open in the app associated with .docx files."
+                alert.addButton(withTitle: "Open")
+                alert.addButton(withTitle: "Not now")
+                if alert.runModal() == .alertFirstButtonReturn && !NSWorkspace.shared.open(destination) {
+                    state = "Could not open the saved document."
+                    showError(ReportError.message("The saved document could not be opened."))
+                }
             } catch {
                 state = "Could not save document."
                 showError(error)

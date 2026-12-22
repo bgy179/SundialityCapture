@@ -60,12 +60,12 @@ namespace SundialityCapture
         {
             string originalPath = Path.Combine(directory, "hash-original.png");
             string candidatePath = Path.Combine(directory, "hash-candidate.png");
-            string copyPath = Path.Combine(directory, "hash-candidate-copy.png");
+            string copyPath = Path.Combine(directory, "hash-candidate-copy-" + new string('W', 48) + ".png");
             string documentPath = Path.Combine(directory, "hash-template.docx");
             File.WriteAllBytes(originalPath, original);
             File.WriteAllBytes(candidatePath, candidate);
             File.WriteAllBytes(copyPath, candidate);
-            WordReport.Save("Template", new string[] { originalPath }, documentPath);
+            WordReport.Save("Template", new string[] { originalPath, originalPath }, documentPath);
             SynchronizationContext previous = SynchronizationContext.Current;
             try
             {
@@ -74,6 +74,9 @@ namespace SundialityCapture
                 {
                     BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                     Type type = typeof(TemplateSwapForm);
+                    Button selectAll = (Button)type.GetField("selectAll", flags).GetValue(form);
+                    Button clearSelection = (Button)type.GetField("clearSelection", flags).GetValue(form);
+                    Assert(!selectAll.Enabled && !clearSelection.Enabled, "Selection buttons should be disabled without pictures.");
                     type.GetMethod("SetTemplate", flags).Invoke(form, new object[] { DocxPictureSwap.Load(documentPath) });
                     type.GetMethod("SuggestLocal", flags).Invoke(form, new object[] { form, EventArgs.Empty });
                     FieldInfo busy = type.GetField("busy", flags);
@@ -86,8 +89,42 @@ namespace SundialityCapture
                     Assert(!(bool)busy.GetValue(form), "Local matching did not finish.");
                     System.Collections.IList rows = (System.Collections.IList)type.GetField("rows", flags).GetValue(form);
                     object row = rows[0];
+                    CheckBox include = (CheckBox)row.GetType().GetField("Include").GetValue(row);
                     ComboBox choice = (ComboBox)row.GetType().GetField("Choice").GetValue(row);
+                    object secondRow = rows[1];
+                    CheckBox secondInclude = (CheckBox)secondRow.GetType().GetField("Include").GetValue(secondRow);
+                    ComboBox secondChoice = (ComboBox)secondRow.GetType().GetField("Choice").GetValue(secondRow);
                     Assert(choice.SelectedIndex == 1, "The nearest candidate was not selected in the dropdown.");
+                    int longNameWidth = TextRenderer.MeasureText(choice.GetItemText(choice.Items[2]), choice.Font).Width;
+                    Assert(choice.Width >= Math.Min(Screen.FromControl(form).WorkingArea.Width, longNameWidth),
+                        "The closed dropdown is too narrow for the candidate filename.");
+                    Assert(choice.DropDownWidth >= Math.Min(Screen.FromControl(choice).WorkingArea.Width, longNameWidth),
+                        "The dropdown is too narrow for the candidate filename.");
+                    choice.SelectedIndex = 2;
+                    ToolTip toolTip = (ToolTip)type.GetField("choiceToolTip", flags).GetValue(form);
+                    Assert(toolTip.GetToolTip(choice) == choice.GetItemText(choice.Items[2]),
+                        "The selected filename is not available in the tooltip.");
+                    choice.SelectedIndex = 1;
+                    MethodInfo click = typeof(Control).GetMethod("OnClick", flags);
+                    click.Invoke(clearSelection, new object[] { EventArgs.Empty });
+                    Assert(!include.Checked && !secondInclude.Checked, "Deselect all did not clear every checkbox.");
+                    Assert(choice.SelectedIndex == 1 && secondChoice.SelectedIndex == 1, "Deselect all cleared matching choices.");
+                    Assert(selectAll.Enabled && !clearSelection.Enabled, "Selection buttons were not updated after deselecting.");
+                    include.Checked = true;
+                    click.Invoke(selectAll, new object[] { EventArgs.Empty });
+                    Assert(include.Checked && secondInclude.Checked, "Select all did not check every checkbox.");
+                    Assert(!selectAll.Enabled && clearSelection.Enabled, "Selection buttons were not updated after selecting.");
+                    type.GetMethod("SetBusy", flags).Invoke(form, new object[] { true });
+                    Assert(!selectAll.Enabled && !clearSelection.Enabled, "Selection buttons should be disabled while busy.");
+                    type.GetMethod("SetBusy", flags).Invoke(form, new object[] { false });
+                    secondInclude.Checked = false;
+                    include.Checked = false;
+                    IDictionary<int, byte[]> replacements =
+                        (IDictionary<int, byte[]>)type.GetMethod("BuildReplacements", flags).Invoke(form, null);
+                    Assert(replacements.Count == 0, "An unchecked picture was included for replacement.");
+                    include.Checked = true;
+                    replacements = (IDictionary<int, byte[]>)type.GetMethod("BuildReplacements", flags).Invoke(form, null);
+                    Assert(replacements.Count == 1, "A checked picture with a suggestion was not included for replacement.");
                 }
             }
             finally { SynchronizationContext.SetSynchronizationContext(previous); }

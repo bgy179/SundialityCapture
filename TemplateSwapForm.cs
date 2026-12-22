@@ -2,6 +2,7 @@ namespace SundialityCapture
 {
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Drawing;
     using System.Drawing.Imaging;
     using System.IO;
@@ -24,9 +25,15 @@ namespace SundialityCapture
         private readonly List<Image> thumbnails = new List<Image>();
         private readonly List<Image> templateThumbnails = new List<Image>();
         private readonly List<Row> rows = new List<Row>();
+        private readonly ToolTip choiceToolTip = new ToolTip();
+        private readonly Font headingFont;
+        private readonly Font sectionFont;
         private readonly FlowLayoutPanel list;
         private readonly Label status;
+        private readonly Label templateName;
         private readonly Button browse;
+        private readonly Button selectAll;
+        private readonly Button clearSelection;
         private readonly Button suggest;
         private readonly Button suggestLocal;
         private readonly Button save;
@@ -63,27 +70,52 @@ namespace SundialityCapture
             Text = "Replace Template Pictures";
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(850, 500);
-            Size = new Size(1000, 650);
+            Size = new Size(1100, 720);
+            Font = SystemFonts.MessageBoxFont;
+            BackColor = SystemColors.Control;
+            headingFont = new Font(Font.FontFamily, 15, FontStyle.Bold);
+            sectionFont = new Font(Font, FontStyle.Bold);
 
-            TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), RowCount = 4, ColumnCount = 1 };
+            TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), RowCount = 5, ColumnCount = 1 };
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            FlowLayoutPanel header = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+            FlowLayoutPanel header = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 0, 0, 12) };
+            header.Controls.Add(new Label { Text = "Replace template pictures", Font = headingFont,
+                AutoSize = true, Margin = new Padding(0, 0, 0, 5) });
+            header.Controls.Add(new Label {
+                Text = "Select pictures to include, then review their suggested replacements before saving.",
+                AutoSize = true, Margin = new Padding(0, 0, 0, 10)
+            });
+            FlowLayoutPanel templateBar = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
             browse = new Button { Text = "Choose Word template...", AutoSize = true };
             browse.Click += ChooseTemplate;
-            header.Controls.Add(browse);
-            header.Controls.Add(new Label {
-                Text = "Select template pictures for matching. Review or change every suggestion before saving.",
-                AutoSize = true, Padding = new Padding(5, 8, 0, 0)
-            });
+            templateBar.Controls.Add(browse);
+            templateName = new Label { Text = "No template selected", AutoEllipsis = true,
+                Size = new Size(500, 28), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(8, 3, 0, 0) };
+            templateBar.Controls.Add(templateName);
+            header.Controls.Add(templateBar);
             layout.Controls.Add(header, 0, 0);
-            list = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-            layout.Controls.Add(list, 0, 1);
-            status = new Label { Text = "Choose a .docx template.", AutoSize = true };
-            layout.Controls.Add(status, 0, 2);
-            FlowLayoutPanel buttons = new FlowLayoutPanel { AutoSize = true };
+            FlowLayoutPanel selectionButtons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 6), WrapContents = false };
+            selectionButtons.Controls.Add(new Label { Text = "Template pictures", Font = sectionFont,
+                AutoSize = true, Padding = new Padding(0, 7, 12, 0) });
+            selectAll = new Button { Text = "Select all", AutoSize = true };
+            selectAll.Click += delegate { SetAllSelected(true); };
+            clearSelection = new Button { Text = "Deselect all", AutoSize = true };
+            clearSelection.Click += delegate { SetAllSelected(false); };
+            selectionButtons.Controls.Add(selectAll);
+            selectionButtons.Controls.Add(clearSelection);
+            layout.Controls.Add(selectionButtons, 0, 1);
+            list = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown,
+                WrapContents = false, Margin = Padding.Empty };
+            layout.Controls.Add(list, 0, 2);
+            status = new Label { Text = "Choose a .docx template.", AutoSize = true, Margin = new Padding(0, 10, 0, 8) };
+            layout.Controls.Add(status, 0, 3);
+            FlowLayoutPanel buttons = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty };
             suggestLocal = new Button { Text = "Suggest matches locally", AutoSize = true };
             suggestLocal.Click += SuggestLocal;
             suggest = new Button { Text = "Suggest matches with DeepSeek", AutoSize = true };
@@ -96,7 +128,7 @@ namespace SundialityCapture
             buttons.Controls.Add(suggest);
             buttons.Controls.Add(save);
             buttons.Controls.Add(close);
-            layout.Controls.Add(buttons, 0, 3);
+            layout.Controls.Add(buttons, 0, 4);
             Controls.Add(layout);
             AcceptButton = suggestLocal;
             UpdateButtons();
@@ -128,6 +160,8 @@ namespace SundialityCapture
                     SetTemplate(loaded);
                     template = loaded;
                     templatePath = path;
+                    templateName.Text = Path.GetFileName(path);
+                    choiceToolTip.SetToolTip(templateName, path);
                     status.Text = loaded.Pictures.Count + " template pictures found.";
                     loadedTemplate = true;
                 }
@@ -136,6 +170,8 @@ namespace SundialityCapture
                     if (template == null)
                     {
                         ClearRows();
+                        templateName.Text = "No template selected";
+                        choiceToolTip.SetToolTip(templateName, null);
                     }
                     status.Text = "Could not read template.";
                     MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -150,11 +186,17 @@ namespace SundialityCapture
             ClearRows();
             foreach (DocxPicture picture in loaded.Pictures)
             {
-                FlowLayoutPanel line = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(4) };
-                CheckBox include = new CheckBox { AutoSize = true, Checked = true, Margin = new Padding(4, 30, 4, 4) };
+                FlowLayoutPanel line = new FlowLayoutPanel { AutoSize = true, WrapContents = false,
+                    BackColor = SystemColors.Window, BorderStyle = BorderStyle.FixedSingle,
+                    Padding = new Padding(10), Margin = new Padding(0, 0, 0, 8) };
+                CheckBox include = new CheckBox { AutoSize = true, Checked = true, Margin = new Padding(4, 35, 8, 4) };
                 include.CheckedChanged += delegate { UpdateButtons(); };
                 line.Controls.Add(include);
-                PictureBox original = new PictureBox { Size = new Size(120, 80), SizeMode = PictureBoxSizeMode.Zoom };
+                FlowLayoutPanel originalColumn = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown,
+                    WrapContents = false, Margin = new Padding(0, 0, 8, 0) };
+                originalColumn.Controls.Add(new Label { Text = "Original", AutoSize = true, Font = sectionFont });
+                PictureBox original = new PictureBox { Size = new Size(120, 80), SizeMode = PictureBoxSizeMode.Zoom,
+                    BackColor = SystemColors.ControlLight, Margin = new Padding(0, 5, 0, 0) };
                 try
                 {
                     using (MemoryStream input = new MemoryStream(picture.Data))
@@ -170,25 +212,53 @@ namespace SundialityCapture
                     original.BackColor = Color.LightGray;
                     original.Controls.Add(new Label { Text = "Unsupported image", AutoSize = true });
                 }
-                line.Controls.Add(original);
+                originalColumn.Controls.Add(original);
+                line.Controls.Add(originalColumn);
                 line.Controls.Add(new Label { Text = "Template " + (picture.Index + 1) + "\n" + picture.Part,
-                    Size = new Size(140, 80), Padding = new Padding(5, 10, 0, 0) });
-                ComboBox choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+                    Size = new Size(140, 80), Padding = new Padding(5, 28, 0, 0) });
+                FlowLayoutPanel previewColumn = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown,
+                    WrapContents = false, Margin = new Padding(0, 0, 12, 0) };
+                previewColumn.Controls.Add(new Label { Text = "Replacement preview", AutoSize = true, Font = sectionFont });
+                PictureBox preview = new PictureBox { Size = new Size(120, 80), SizeMode = PictureBoxSizeMode.Zoom,
+                    BackColor = SystemColors.ControlLight, Margin = new Padding(0, 5, 0, 0) };
+                previewColumn.Controls.Add(preview);
+                line.Controls.Add(previewColumn);
+                FlowLayoutPanel choiceColumn = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown,
+                    WrapContents = false, Margin = Padding.Empty };
+                choiceColumn.Controls.Add(new Label { Text = "Replacement", AutoSize = true, Font = sectionFont });
+                ComboBox choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 360 };
+                choice.Font = Font;
                 choice.Items.Add("Keep original");
                 for (int i = 0; i < paths.Length; i++) choice.Items.Add((i + 1) + ": " + Path.GetFileName(paths[i]));
+                int textWidth = choice.Items.Cast<object>().Max(item =>
+                    TextRenderer.MeasureText(choice.GetItemText(item), choice.Font).Width);
+                choice.Width = Math.Max(choice.Width, Math.Min(Screen.FromControl(this).WorkingArea.Width,
+                    textWidth + SystemInformation.VerticalScrollBarWidth + 8));
+                Action sizeDropDown = delegate {
+                    choice.DropDownWidth = Math.Max(choice.Width, Math.Min(Screen.FromControl(choice).WorkingArea.Width,
+                        textWidth + SystemInformation.VerticalScrollBarWidth + 8));
+                };
+                sizeDropDown();
+                choice.DropDown += delegate { sizeDropDown(); };
                 choice.SelectedIndex = 0;
-                line.Controls.Add(choice);
-                PictureBox preview = new PictureBox { Size = new Size(120, 80), SizeMode = PictureBoxSizeMode.Zoom };
+                choiceColumn.Controls.Add(choice);
                 choice.SelectedIndexChanged += delegate {
                     preview.Image = choice.SelectedIndex > 0 ? thumbnails[choice.SelectedIndex - 1] : null;
+                    choiceToolTip.SetToolTip(choice, choice.SelectedIndex > 0 ? choice.GetItemText(choice.SelectedItem) : null);
                     UpdateButtons();
                 };
-                line.Controls.Add(preview);
-                Label similarity = new Label { AutoSize = true, Padding = new Padding(5, 10, 0, 0) };
-                line.Controls.Add(similarity);
+                Label similarity = new Label { AutoSize = true, Margin = new Padding(3, 6, 0, 0) };
+                choiceColumn.Controls.Add(similarity);
+                line.Controls.Add(choiceColumn);
                 list.Controls.Add(line);
                 rows.Add(new Row { Picture = picture, Include = include, Choice = choice, Similarity = similarity });
             }
+            UpdateButtons();
+        }
+
+        private void SetAllSelected(bool selected)
+        {
+            foreach (Row row in rows) row.Include.Checked = selected;
         }
 
         private void ClearRows()
@@ -256,12 +326,18 @@ namespace SundialityCapture
             finally { SetBusy(false); }
         }
 
-        private async void SaveDocument(object sender, EventArgs e)
+        private Dictionary<int, byte[]> BuildReplacements()
         {
             Dictionary<int, byte[]> replacements = new Dictionary<int, byte[]>();
             foreach (Row row in rows)
-                if (row.Choice.SelectedIndex > 0)
+                if (row.Include.Checked && row.Choice.SelectedIndex > 0)
                     replacements.Add(row.Picture.Index, candidates[row.Choice.SelectedIndex - 1]);
+            return replacements;
+        }
+
+        private async void SaveDocument(object sender, EventArgs e)
+        {
+            Dictionary<int, byte[]> replacements = BuildReplacements();
             if (replacements.Count == 0) return;
             if (MessageBox.Show(this, "Replace " + replacements.Count +
                 " template pictures? Review the selections before continuing.", Text, MessageBoxButtons.YesNo,
@@ -281,10 +357,12 @@ namespace SundialityCapture
                 DocxPictureSwap snapshot = template;
                 SetBusy(true);
                 status.Text = "Saving updated document...";
+                bool saved = false;
                 try
                 {
                     await Task.Run(delegate { snapshot.Save(destination, replacements); });
                     status.Text = "Updated Word document saved.";
+                    saved = true;
                 }
                 catch (Exception ex)
                 {
@@ -292,6 +370,18 @@ namespace SundialityCapture
                     MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 finally { SetBusy(false); }
+                if (!saved || MessageBox.Show(this, "Open the saved Word document for editing?", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return;
+                try
+                {
+                    Process.Start(new ProcessStartInfo(destination) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    status.Text = "Could not open the saved document.";
+                    MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
@@ -305,9 +395,11 @@ namespace SundialityCapture
         private void UpdateButtons()
         {
             browse.Enabled = !busy;
+            selectAll.Enabled = !busy && rows.Any(r => !r.Include.Checked);
+            clearSelection.Enabled = !busy && rows.Any(r => r.Include.Checked);
             suggestLocal.Enabled = !busy && rows.Any(r => r.Include.Checked);
             suggest.Enabled = !busy && rows.Any(r => r.Include.Checked);
-            save.Enabled = !busy && rows.Any(r => r.Choice.SelectedIndex > 0);
+            save.Enabled = !busy && rows.Any(r => r.Include.Checked && r.Choice.SelectedIndex > 0);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -324,6 +416,9 @@ namespace SundialityCapture
         {
             if (disposing)
             {
+                choiceToolTip.Dispose();
+                headingFont.Dispose();
+                sectionFont.Dispose();
                 foreach (Image image in templateThumbnails) image.Dispose();
                 foreach (Image image in thumbnails) image.Dispose();
             }

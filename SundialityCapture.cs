@@ -58,7 +58,11 @@ namespace SundialityCapture
         private readonly Label status;
         private readonly Timer captureTimer;
         private readonly Icon appIcon;
+        private readonly Font headingFont;
+        private readonly Font sectionFont;
         private bool captureFullScreen;
+        private FormWindowState captureWindowState;
+        private Rectangle captureWindowBounds;
 
         [DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr icon);
@@ -72,32 +76,58 @@ namespace SundialityCapture
 
             Text = "Sundiality Capture";
             StartPosition = FormStartPosition.CenterScreen;
-            MinimumSize = new Size(640, 450);
-            Size = new Size(860, 600);
+            MinimumSize = new Size(640, 520);
+            Size = new Size(1000, 700);
+            Font = SystemFonts.MessageBoxFont;
+            BackColor = SystemColors.Control;
+            headingFont = new Font(Font.FontFamily, 15, FontStyle.Bold);
+            sectionFont = new Font(Font, FontStyle.Bold);
 
-            FlowLayoutPanel toolbar = new FlowLayoutPanel();
-            toolbar.Dock = DockStyle.Top;
-            toolbar.AutoSize = true;
-            toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            toolbar.Padding = new Padding(8, 8, 0, 0);
+            TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16),
+                RowCount = 6, ColumnCount = 1 };
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            FlowLayoutPanel header = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 0, 0, 12) };
+            header.Controls.Add(new Label { Text = "Sundiality Capture", Font = headingFont,
+                AutoSize = true, Margin = new Padding(0, 0, 0, 5) });
+            header.Controls.Add(new Label { Text = "Capture your screen, then organize or use screenshots in a report.",
+                AutoSize = true, Margin = Padding.Empty });
+            layout.Controls.Add(header, 0, 0);
+
+            FlowLayoutPanel captureActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 6) };
+            captureActions.Controls.Add(new Label { Text = "Capture", Font = sectionFont,
+                AutoSize = true, Padding = new Padding(0, 7, 12, 0) });
 
             Button regionButton = new Button();
             regionButton.Text = "Region Capture";
             regionButton.AutoSize = true;
             regionButton.Click += delegate { BeginCapture(false); };
-            toolbar.Controls.Add(regionButton);
+            captureActions.Controls.Add(regionButton);
 
             Button fullButton = new Button();
             fullButton.Text = "Full Screen";
             fullButton.AutoSize = true;
             fullButton.Click += delegate { BeginCapture(true); };
-            toolbar.Controls.Add(fullButton);
+            captureActions.Controls.Add(fullButton);
 
             Button folderButton = new Button();
             folderButton.Text = "Open Save Folder";
             folderButton.AutoSize = true;
             folderButton.Click += delegate { OpenFolder(); };
-            toolbar.Controls.Add(folderButton);
+            captureActions.Controls.Add(folderButton);
+            layout.Controls.Add(captureActions, 0, 1);
+
+            FlowLayoutPanel imageActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 12) };
+            imageActions.Controls.Add(new Label { Text = "Manage & create", Font = sectionFont, UseMnemonic = false,
+                AutoSize = true, Padding = new Padding(0, 7, 12, 0) });
 
             Button renameButton = new Button();
             renameButton.Text = "Rename";
@@ -110,14 +140,14 @@ namespace SundialityCapture
                 screenshots.Focus();
                 screenshots.SelectedItems[0].BeginEdit();
             };
-            toolbar.Controls.Add(renameButton);
+            imageActions.Controls.Add(renameButton);
 
             Button deleteButton = new Button();
             deleteButton.Text = "Delete";
             deleteButton.AutoSize = true;
             deleteButton.Enabled = false;
             deleteButton.Click += delegate { DeleteSelectedScreenshot(); };
-            toolbar.Controls.Add(deleteButton);
+            imageActions.Controls.Add(deleteButton);
 
             Button reportButton = new Button();
             reportButton.Text = "DeepSeek Report";
@@ -131,7 +161,7 @@ namespace SundialityCapture
                 using (DeepSeekReportForm report = new DeepSeekReportForm(paths.ToArray()))
                     report.ShowDialog(this);
             };
-            toolbar.Controls.Add(reportButton);
+            imageActions.Controls.Add(reportButton);
 
             Button replaceButton = new Button();
             replaceButton.Text = "Replace Template Pictures";
@@ -153,7 +183,7 @@ namespace SundialityCapture
                         Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             };
-            toolbar.Controls.Add(replaceButton);
+            imageActions.Controls.Add(replaceButton);
 
             Button settingsButton = new Button();
             settingsButton.Text = "DeepSeek Settings";
@@ -163,13 +193,18 @@ namespace SundialityCapture
                 using (DeepSeekSettingsForm settings = new DeepSeekSettingsForm())
                     settings.ShowDialog(this);
             };
-            toolbar.Controls.Add(settingsButton);
+            imageActions.Controls.Add(settingsButton);
+            layout.Controls.Add(imageActions, 0, 2);
 
-            Label hint = new Label();
-            hint.Text = "Ctrl/Shift-click to select images; double-click a name to rename or image to open.";
-            hint.AutoSize = true;
-            hint.Padding = new Padding(8, 6, 0, 0);
-            toolbar.Controls.Add(hint);
+            FlowLayoutPanel galleryHeader = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
+            galleryHeader.Controls.Add(new Label { Text = "Session screenshots", Font = sectionFont,
+                AutoSize = true, Margin = new Padding(0, 0, 0, 4) });
+            galleryHeader.Controls.Add(new Label {
+                Text = "Ctrl/Shift-click to select images; double-click a name to rename or image to open.",
+                AutoSize = true, Margin = Padding.Empty
+            });
+            layout.Controls.Add(galleryHeader, 0, 3);
 
             thumbnails = new ImageList();
             thumbnails.ImageSize = new Size(180, 110);
@@ -181,6 +216,8 @@ namespace SundialityCapture
             screenshots.LargeImageList = thumbnails;
             screenshots.MultiSelect = true;
             screenshots.LabelEdit = true;
+            screenshots.HideSelection = false;
+            screenshots.Margin = Padding.Empty;
             screenshots.SelectedIndexChanged += delegate
             {
                 renameButton.Enabled = screenshots.SelectedItems.Count == 1;
@@ -190,16 +227,14 @@ namespace SundialityCapture
             };
             screenshots.AfterLabelEdit += RenameScreenshot;
             screenshots.MouseDoubleClick += ScreenshotMouseDoubleClick;
+            layout.Controls.Add(screenshots, 0, 4);
 
             status = new Label();
-            status.Dock = DockStyle.Bottom;
-            status.Height = 42;
-            status.Padding = new Padding(10, 4, 10, 4);
+            status.AutoSize = true;
+            status.Margin = new Padding(0, 10, 0, 0);
             status.Text = "Captures this session: 0\nSave location: " + saveDirectory;
-
-            Controls.Add(screenshots);
-            Controls.Add(status);
-            Controls.Add(toolbar);
+            layout.Controls.Add(status, 0, 5);
+            Controls.Add(layout);
 
             captureTimer = new Timer();
             captureTimer.Interval = 350;
@@ -244,8 +279,17 @@ namespace SundialityCapture
         private void BeginCapture(bool fullScreen)
         {
             captureFullScreen = fullScreen;
+            captureWindowState = WindowState;
+            captureWindowBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             Hide();
             captureTimer.Start();
+        }
+
+        private void RestoreCaptureWindowPlacement()
+        {
+            WindowState = FormWindowState.Normal;
+            Bounds = captureWindowBounds;
+            WindowState = captureWindowState;
         }
 
         private void CaptureTimerTick(object sender, EventArgs e)
@@ -299,8 +343,8 @@ namespace SundialityCapture
             }
             finally
             {
+                RestoreCaptureWindowPlacement();
                 Show();
-                WindowState = FormWindowState.Normal;
                 Activate();
             }
         }
@@ -464,6 +508,8 @@ namespace SundialityCapture
             {
                 captureTimer.Dispose();
                 thumbnails.Dispose();
+                headingFont.Dispose();
+                sectionFont.Dispose();
                 foreach (Image image in thumbnailImages)
                     image.Dispose();
             }

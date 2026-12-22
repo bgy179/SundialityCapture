@@ -38,9 +38,17 @@ click **Replace Template Pictures**. Open a `.docx` template to automatically
 run offline perceptual-hash matching on all its pictures. You can change which
 template pictures are checked and choose **Suggest matches locally** to run it
 again, or choose **Suggest matches with DeepSeek** and confirm the upload.
-Review and adjust suggestions before saving a separate `.docx` file. You can
-also select replacements manually, reuse a screenshot, or leave pictures
-unchanged. The original template is not modified.
+Use **Select all** or **Deselect all** to change all template-picture checkboxes
+at once without clearing their existing matches.
+On Windows, the replacement selector widens for longer filenames. Scroll the
+picture list horizontally if needed, or hover over a selected replacement to
+see its filename.
+Only checked template pictures are replaced when saving; unchecking a picture
+leaves it unchanged even if it already has a suggestion. Review and adjust
+suggestions before saving a separate `.docx` file. You can also select
+replacements manually, reuse a screenshot, or leave pictures unchanged. The
+original template is not modified. After saving, choose whether to open the
+updated document in the system's default `.docx` app for editing.
 
 Local matching uses a 64-bit difference hash; it requires no model or network
 access. It selects the nearest candidate for each picture and shows its hash
@@ -67,7 +75,7 @@ Windows desktop capture tool with no additional software required.
 
 1. Copy the entire folder to Windows 10 or Windows 11.
 2. Double-click `Start.bat` to start the application.
-3. Click "Region Capture" and drag to select an area, or press Esc to cancel. Click "Full Screen" to capture all monitors.
+3. Click "Region Capture" and drag to select an area, or press Esc to cancel. Click "Full Screen" to capture all monitors. The app restores its previous window size, position, and maximized state afterward.
 4. For a terminal long capture, click "Region Capture" and then click a text line in Xshell where the capture should begin. The application scrolls from that line to the bottom of the buffer, then provides a preview where you can select a crop area and save the image. Hold Esc during capture to cancel. Subsequent terminal output will be included in the image.
 5. Captures are saved as PNG files and shown in the window. Double-click a file name to rename it, double-click a thumbnail to open it, or click "Open Save Folder" to view files.
 6. With a thumbnail selected, click "Rename" to change the file name (keep the `.png` extension), or click "Delete" and confirm permanent deletion.
@@ -84,4 +92,4 @@ The application uses the Windows-provided Windows PowerShell 5.1 and .NET Framew
 
 The application window and taskbar use the built-in capture icon; no additional icon file is required.
 
-During development, use the .NET 8 SDK and run `dotnet run --project tests/TerminalStitching.Tests.csproj` to simulate stitching and scroll restoration. The simulation cannot replace real-world testing on Windows and Xshell. On Windows, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\DeepSeekSettings.Tests.ps1`, `tests\WordReport.Tests.ps1`, and `tests\DocxPictureSwap.Tests.ps1` to test protected key storage and Word export and replacement.
+During development, use the .NET 8 SDK and run `dotnet run --project tests/TerminalStitching.Tests.csproj` to simulate stitching and scroll restoration. The simulation cannot replace real-world testing on Windows and Xshell. On Windows, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\DeepSeekSettings.Tests.ps1`, `tests\WordReport.Tests.ps1`, and `tests\DocxPictureSwap.Tests.ps1` to test protected key storage and Word export and replacement. Run `powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File tests\MainForm.Tests.ps1` to test window placement restoration.

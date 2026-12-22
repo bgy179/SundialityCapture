@@ -140,6 +140,10 @@ struct Tests {
         let distant = try ImageHash.match(originals: [ascending], candidates: [descending])[0]
         try expect(distant.distance > 10 && distant.candidate == 0,
                    "The closest candidate must be returned even for dissimilar images")
+        let replacements = selectedTemplateReplacements(
+            matches: [0: 0, 1: 1], selected: [1], candidates: [ascending, descending])
+        try expect(replacements == [1: descending],
+                   "An unchecked picture with an existing match must not be replaced")
         do {
             _ = try ImageHash.match(originals: [Data([1, 2])], candidates: [ascending])
             throw TestFailure.failed("Invalid images must fail local matching")
